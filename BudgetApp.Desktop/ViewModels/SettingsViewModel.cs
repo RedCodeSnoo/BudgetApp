@@ -6,11 +6,13 @@ namespace BudgetApp.Desktop.ViewModels;
 /// <summary>Page Paramètres. Pour l'instant : choix manuel du thème clair ou sombre.</summary>
 public partial class SettingsViewModel : ViewModelBase
 {
-    private readonly Action<bool> _setDarkTheme;
+    private readonly Action<bool>? _onDarkThemeChanged;
 
-    public SettingsViewModel(Action<bool> setDarkTheme)
+    public SettingsViewModel(bool isDark, Action<bool> onDarkThemeChanged)
     {
-        _setDarkTheme = setDarkTheme;
+        // État initial (par exemple le thème mémorisé) : il est déjà appliqué, donc rien à notifier ici.
+        IsDark = isDark;
+        _onDarkThemeChanged = onDarkThemeChanged;
     }
 
     [ObservableProperty]
@@ -30,6 +32,6 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnIsDarkChanged(bool value)
     {
         OnPropertyChanged(nameof(IsLight));
-        _setDarkTheme(value);
+        _onDarkThemeChanged?.Invoke(value);
     }
 }

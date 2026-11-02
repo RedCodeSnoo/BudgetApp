@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using BudgetApp.Infrastructure.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -8,12 +10,25 @@ public partial class MainViewModel : ViewModelBase
 {
     private NavigationItemViewModel _selectedItem;
 
-    public MainViewModel()
+    // Constructeur utilisé uniquement par l'aperçu du concepteur Avalonia.
+    public MainViewModel() : this(new AppSettings(), () => { })
     {
+    }
+
+    public MainViewModel(AppSettings appSettings, Action onSettingsChanged)
+    {
+        IsSidebarCollapsed = appSettings.IsSidebarCollapsed;
+
         // Seules les pages qui existent réellement apparaissent dans la navigation.
         var dashboard = new NavigationItemViewModel("Tableau de bord", "layout-dashboard", new DashboardViewModel(), Select);
 
-        var settings = new NavigationItemViewModel("Paramètres", "settings", new SettingsViewModel(App.SetDarkTheme), Select);
+        var settingsPage = new SettingsViewModel(appSettings.IsDarkTheme, dark =>
+        {
+            App.SetDarkTheme(dark);
+            appSettings.IsDarkTheme = dark;
+            onSettingsChanged();
+        });
+        var settings = new NavigationItemViewModel("Paramètres", "settings", settingsPage, Select);
 
         Groups = new List<NavigationGroupViewModel>
         {

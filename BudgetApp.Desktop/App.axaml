@@ -19,7 +19,13 @@
     </Application.Resources>
 
     <Application.Styles>
-        <FluentTheme />
+        <!-- La couleur d'accent des contrôles standard suit la palette de BudgetApp, pas celle de Windows. -->
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Light" Accent="#2B5FD9" />
+                <ColorPaletteResources x:Key="Dark" Accent="#6B93F0" />
+            </FluentTheme.Palettes>
+        </FluentTheme>
         <StyleInclude Source="avares://BudgetApp/Styles/Controls.axaml" />
     </Application.Styles>
 </Application>

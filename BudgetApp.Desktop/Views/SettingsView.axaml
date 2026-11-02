@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             x:Class="BudgetApp.Desktop.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+    <StackPanel Spacing="24">
+        <controls:PageHeader Title="Paramètres"
+                             Subtitle="Préférences de l'application" />
+        <Border Classes="card">
+            <StackPanel Spacing="16">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="section-title" Text="Apparence" />
+                    <TextBlock Classes="secondary"
+                               Text="Choisissez le thème de BudgetApp. Il s'applique immédiatement."
+                               TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="24">
+                    <RadioButton GroupName="Theme" Content="Clair" IsChecked="{Binding IsLight}" />
+                    <RadioButton GroupName="Theme" Content="Sombre" IsChecked="{Binding IsDark}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

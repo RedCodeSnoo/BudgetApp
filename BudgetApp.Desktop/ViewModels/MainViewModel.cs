@@ -13,9 +13,12 @@ public partial class MainViewModel : ViewModelBase
         // Seules les pages qui existent réellement apparaissent dans la navigation.
         var dashboard = new NavigationItemViewModel("Tableau de bord", "layout-dashboard", new DashboardViewModel(), Select);
 
+        var settings = new NavigationItemViewModel("Paramètres", "settings", new SettingsViewModel(App.SetDarkTheme), Select);
+
         Groups = new List<NavigationGroupViewModel>
         {
             new("Principal", new List<NavigationItemViewModel> { dashboard }),
+            new("Configuration", new List<NavigationItemViewModel> { settings }),
         };
 
         _selectedItem = dashboard;

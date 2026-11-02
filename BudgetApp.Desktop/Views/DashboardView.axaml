@@ -1,0 +1,16 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             x:Class="BudgetApp.Desktop.Views.DashboardView"
+             x:DataType="vm:DashboardViewModel">
+    <StackPanel Spacing="24">
+        <controls:PageHeader Title="Tableau de bord"
+                             Subtitle="Vue d'ensemble de vos finances" />
+        <Border Classes="card">
+            <controls:EmptyState Kind="wallet"
+                                 Title="Aucune donnée pour l'instant"
+                                 Message="Les comptes et les opérations arriveront dans les prochaines versions de BudgetApp." />
+        </Border>
+    </StackPanel>
+</UserControl>

@@ -2,14 +2,24 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="BudgetApp.Desktop.App"
              xmlns:local="using:BudgetApp.Desktop"
-             RequestedThemeVariant="Default">
-             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+             RequestedThemeVariant="Light">
+             <!-- Le thème ne suit pas celui de Windows : « Light » au premier lancement, puis choix manuel de l'utilisateur. -->
 
     <Application.DataTemplates>
         <local:ViewLocator />
     </Application.DataTemplates>
 
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://BudgetApp/Styles/Theme.axaml" />
+                <ResourceInclude Source="avares://BudgetApp/Styles/Icons.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
     <Application.Styles>
         <FluentTheme />
+        <StyleInclude Source="avares://BudgetApp/Styles/Controls.axaml" />
     </Application.Styles>
 </Application>

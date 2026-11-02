@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             x:Class="BudgetApp.Desktop.Controls.EmptyState"
+             x:Name="Root">
+    <StackPanel Spacing="10" HorizontalAlignment="Center" Margin="0,32">
+        <Border Width="56" Height="56" CornerRadius="28"
+                Background="{DynamicResource AccentSoftBrush}"
+                HorizontalAlignment="Center">
+            <controls:Icon Kind="{Binding #Root.Kind}"
+                           Width="28" Height="28"
+                           Foreground="{DynamicResource AccentBrush}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <TextBlock Classes="section-title" Text="{Binding #Root.Title}"
+                   HorizontalAlignment="Center" TextAlignment="Center" />
+        <TextBlock Classes="secondary" Text="{Binding #Root.Message}"
+                   TextWrapping="Wrap" MaxWidth="420"
+                   HorizontalAlignment="Center" TextAlignment="Center" />
+    </StackPanel>
+</UserControl>

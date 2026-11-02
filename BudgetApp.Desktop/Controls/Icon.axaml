@@ -1,0 +1,16 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="BudgetApp.Desktop.Controls.Icon"
+             x:Name="Root"
+             Width="20" Height="20"
+             Focusable="False" IsHitTestVisible="False">
+    <Viewbox>
+        <Canvas Width="24" Height="24">
+            <Path Data="{Binding #Root.Data}"
+                  Stroke="{Binding #Root.Foreground}"
+                  StrokeThickness="2"
+                  StrokeLineCap="Round"
+                  StrokeJoin="Round" />
+        </Canvas>
+    </Viewbox>
+</UserControl>

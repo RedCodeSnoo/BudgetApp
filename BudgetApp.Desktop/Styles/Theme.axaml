@@ -1,0 +1,48 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Palette A « Bleu ardoise » : jetons de couleur en thème clair et sombre.
+         Les vues utilisent uniquement ces ressources (DynamicResource), jamais de couleur en dur. -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F4F6F9" />
+            <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SidebarBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1B2433" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#5B6577" />
+            <SolidColorBrush x:Key="AppBorderBrush" Color="#E2E6EC" />
+            <SolidColorBrush x:Key="AccentBrush" Color="#2B5FD9" />
+            <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="AccentSoftBrush" Color="#E8EEFC" />
+            <SolidColorBrush x:Key="NavHoverBrush" Color="#EEF1F5" />
+            <SolidColorBrush x:Key="IncomeBrush" Color="#1E7A52" />
+            <SolidColorBrush x:Key="ExpenseBrush" Color="#B8402C" />
+            <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#FBF1DC" />
+            <SolidColorBrush x:Key="WarningTextBrush" Color="#7A4A0B" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="AppBackgroundBrush" Color="#0F141C" />
+            <SolidColorBrush x:Key="SurfaceBrush" Color="#171E29" />
+            <SolidColorBrush x:Key="SidebarBrush" Color="#121821" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E8ECF3" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#9AA5B8" />
+            <SolidColorBrush x:Key="AppBorderBrush" Color="#263041" />
+            <SolidColorBrush x:Key="AccentBrush" Color="#6B93F0" />
+            <SolidColorBrush x:Key="OnAccentBrush" Color="#0F141C" />
+            <SolidColorBrush x:Key="AccentSoftBrush" Color="#1E2A40" />
+            <SolidColorBrush x:Key="NavHoverBrush" Color="#1B2432" />
+            <SolidColorBrush x:Key="IncomeBrush" Color="#4CC38A" />
+            <SolidColorBrush x:Key="ExpenseBrush" Color="#F0806B" />
+            <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#3A2E14" />
+            <SolidColorBrush x:Key="WarningTextBrush" Color="#F0CE8A" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <!-- Valeurs identiques dans les deux thèmes : arrondis et tailles de texte. -->
+    <CornerRadius x:Key="RadiusControl">8</CornerRadius>
+    <CornerRadius x:Key="RadiusCard">12</CornerRadius>
+    <x:Double x:Key="FontSizeTitle">22</x:Double>
+    <x:Double x:Key="FontSizeSection">16</x:Double>
+    <x:Double x:Key="FontSizeBody">14</x:Double>
+    <x:Double x:Key="FontSizeCaption">12</x:Double>
+</ResourceDictionary>

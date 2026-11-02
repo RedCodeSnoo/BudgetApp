@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="BudgetApp.Desktop.Controls.PageHeader"
+             x:Name="Root">
+    <StackPanel Spacing="4">
+        <TextBlock Classes="page-title" Text="{Binding #Root.Title}" />
+        <TextBlock Classes="secondary" Text="{Binding #Root.Subtitle}" />
+    </StackPanel>
+</UserControl>

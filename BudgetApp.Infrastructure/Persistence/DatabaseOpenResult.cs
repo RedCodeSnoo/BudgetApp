@@ -1,4 +1,5 @@
 using BudgetApp.Infrastructure.Persistence.Migrations;
+using Microsoft.Data.Sqlite;
 
 namespace BudgetApp.Infrastructure.Persistence;
 
@@ -40,4 +41,48 @@ public sealed record DatabaseOpenResult(
     DatabaseOpenStatus Status,
     MigrationResult? Migration,
     string? SafetyCopyPath,
-    Exception? Error);
+    Exception? Error)
+{
+    /// <summary>
+    /// Vrai uniquement si l'application peut démarrer sur cette base (<c>Ready</c>, <c>Initialized</c>, <c>Migrated</c>).
+    /// Toute autre valeur, y compris une valeur d'énumération inconnue, est un échec.
+    /// </summary>
+    public bool IsUsable => Status is DatabaseOpenStatus.Ready or DatabaseOpenStatus.Initialized or DatabaseOpenStatus.Migrated;
+
+    /// <summary>Nature de l'erreur d'accès, déduite de <see cref="Error"/> (utile pour <see cref="DatabaseOpenStatus.Inaccessible"/>).</summary>
+    public DatabaseAccessProblem AccessProblem => DatabaseAccessProblems.Classify(Error);
+}
+
+public enum DatabaseAccessProblem
+{
+    /// <summary>Le fichier est utilisé par une autre connexion ou un autre programme.</summary>
+    Locked,
+
+    /// <summary>L'accès est refusé ou le fichier est en lecture seule.</summary>
+    AccessDenied,
+
+    /// <summary>Autre erreur, ou aucune erreur connue.</summary>
+    Other,
+}
+
+public static class DatabaseAccessProblems
+{
+    // Codes de résultat primaires de SQLite.
+    private const int SqlitePerm = 3;
+    private const int SqliteBusy = 5;
+    private const int SqliteLocked = 6;
+    private const int SqliteReadOnly = 8;
+
+    // Erreurs Windows de partage de fichier (ERROR_SHARING_VIOLATION et ERROR_LOCK_VIOLATION), portées par IOException.HResult.
+    private const int HResultSharingViolation = unchecked((int)0x80070020);
+    private const int HResultLockViolation = unchecked((int)0x80070021);
+
+    public static DatabaseAccessProblem Classify(Exception? error) => error switch
+    {
+        SqliteException { SqliteErrorCode: SqliteBusy or SqliteLocked } => DatabaseAccessProblem.Locked,
+        SqliteException { SqliteErrorCode: SqliteReadOnly or SqlitePerm } => DatabaseAccessProblem.AccessDenied,
+        UnauthorizedAccessException => DatabaseAccessProblem.AccessDenied,
+        IOException { HResult: HResultSharingViolation or HResultLockViolation } => DatabaseAccessProblem.Locked,
+        _ => DatabaseAccessProblem.Other,
+    };
+}

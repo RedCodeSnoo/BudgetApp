@@ -1,0 +1,35 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        x:Class="BudgetApp.Desktop.Views.StartupErrorWindow"
+        x:DataType="vm:StartupErrorViewModel"
+        Title="BudgetApp"
+        Width="560"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen"
+        FontSize="{DynamicResource FontSizeBody}"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+
+    <!-- Fenêtre affichée à la place de la fenêtre principale lorsque les données ne peuvent pas être ouvertes. -->
+    <StackPanel Margin="28" Spacing="16">
+        <TextBlock Classes="page-title" Text="{Binding Title}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+
+        <Border Classes="card">
+            <StackPanel Spacing="6">
+                <TextBlock Classes="secondary" Text="Détails techniques" FontWeight="SemiBold" />
+                <SelectableTextBlock Text="{Binding Details}"
+                                     TextWrapping="Wrap"
+                                     FontSize="{DynamicResource FontSizeCaption}"
+                                     Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+        </Border>
+
+        <Button Content="Quitter"
+                Command="{Binding QuitCommand}"
+                HorizontalAlignment="Right"
+                IsDefault="True" />
+    </StackPanel>
+</Window>

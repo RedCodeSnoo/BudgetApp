@@ -19,6 +19,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Logique de démarrage de Desktop sans dépendance d'interface (messages et décision), compilée aussi ici pour être testée
+         sans référencer le projet Desktop. -->
+    <Compile Include="..\BudgetApp.Desktop\Startup\StartupProblems.cs" Link="Desktop\StartupProblems.cs" />
+    <Compile Include="..\BudgetApp.Desktop\Startup\StartupGate.cs" Link="Desktop\StartupGate.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\BudgetApp.Core\BudgetApp.Core.csproj" />
     <ProjectReference Include="..\BudgetApp.Infrastructure\BudgetApp.Infrastructure.csproj" />
   </ItemGroup>

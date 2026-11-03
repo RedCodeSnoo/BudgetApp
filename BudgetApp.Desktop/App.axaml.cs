@@ -5,8 +5,11 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
+using BudgetApp.Desktop.Startup;
 using BudgetApp.Desktop.ViewModels;
 using BudgetApp.Desktop.Views;
+using BudgetApp.Infrastructure.Persistence;
+using BudgetApp.Infrastructure.Persistence.Migrations;
 using BudgetApp.Infrastructure.Settings;
 
 namespace BudgetApp.Desktop;
@@ -35,6 +38,19 @@ public partial class App : Application
             // Le thème mémorisé est appliqué avant la création de la fenêtre, pour éviter d'afficher le mauvais thème.
             SetDarkTheme(settings.IsDarkTheme);
 
+            // Ouverture protégée de la base de données, une seule fois par lancement. Tant qu'elle n'est pas utilisable,
+            // ni le tableau de bord ni la fenêtre principale ne sont créés : seule la fenêtre d'erreur apparaît.
+            var decision = StartupGate.Evaluate(
+                desktop.Args ?? [],
+                location => new DatabaseOpener(location, new MigrationRunner(ProductionMigrations.All)).Open());
+
+            if (decision is BlockStartup blocked)
+            {
+                ShowStartupError(desktop, blocked.Problem);
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
+
             var viewModel = new MainViewModel(settings, () => TrySave(store, settings));
             var window = new MainWindow { DataContext = viewModel };
             window.ApplySettings(settings);
@@ -58,6 +74,20 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    // Code de sortie de l'application lorsqu'elle s'arrête parce que ses données ne peuvent pas être ouvertes.
+    private const int StartupFailureExitCode = 1;
+
+    private static void ShowStartupError(IClassicDesktopStyleApplicationLifetime desktop, StartupProblem problem)
+    {
+        Trace.TraceError(problem.LogLine);
+
+        var window = new StartupErrorWindow();
+        window.DataContext = new StartupErrorViewModel(problem.Title, problem.Message, problem.Details, window.Close);
+
+        desktop.Exit += (_, e) => e.ApplicationExitCode = StartupFailureExitCode;
+        desktop.MainWindow = window;
     }
 
     // Un échec d'écriture (disque plein, droits) ne doit jamais empêcher de fermer ou d'utiliser l'application.

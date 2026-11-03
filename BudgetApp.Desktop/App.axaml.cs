@@ -5,9 +5,11 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
+using BudgetApp.Desktop.Dialogs;
 using BudgetApp.Desktop.Startup;
 using BudgetApp.Desktop.ViewModels;
 using BudgetApp.Desktop.Views;
+using BudgetApp.Infrastructure.Accounts;
 using BudgetApp.Infrastructure.Persistence;
 using BudgetApp.Infrastructure.Persistence.Migrations;
 using BudgetApp.Infrastructure.Settings;
@@ -51,8 +53,15 @@ public partial class App : Application
                 return;
             }
 
-            var viewModel = new MainViewModel(settings, () => TrySave(store, settings));
-            var window = new MainWindow { DataContext = viewModel };
+            // La base est prête (ouverture protégée ci-dessus) : le dépôt des comptes lit et écrit au même emplacement.
+            var started = (ContinueStartup)decision;
+            var repository = new AccountRepository(new SqliteDatabase(started.Location));
+
+            var window = new MainWindow();
+            var dialogs = new DialogService(window);
+            var accounts = new AccountsViewModel(repository, dialogs.ShowAccountFormAsync, (title, message) => dialogs.ShowMessageAsync(title, message), TimeProvider.System);
+            var viewModel = new MainViewModel(settings, () => TrySave(store, settings), accounts);
+            window.DataContext = viewModel;
             window.ApplySettings(settings);
 
             // Les réglages de fenêtre ne sont enregistrés à la fermeture que si quelque chose a changé depuis l'ouverture :

@@ -1,0 +1,102 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             x:Class="BudgetApp.Desktop.Views.AccountsView"
+             x:DataType="vm:AccountsViewModel">
+    <UserControl.Resources>
+        <!-- Une ligne de la liste : pastille, nom et type, solde et alerte, bouton « Modifier ». -->
+        <DataTemplate x:Key="AccountRowTemplate" x:DataType="vm:AccountRowViewModel">
+            <Border Padding="0,14" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}"
+                    Opacity="{Binding RowOpacity}">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="16">
+                    <controls:AccountAvatar ColorKey="{Binding ColorKey}" IconKind="{Binding IconKind}"
+                                            VerticalAlignment="Center" />
+
+                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                            <Border IsVisible="{Binding IsArchived}" Padding="8,1" CornerRadius="10"
+                                    Background="{DynamicResource NavHoverBrush}"
+                                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1">
+                                <TextBlock Text="Archivé" FontSize="{DynamicResource FontSizeCaption}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding TypeName}" />
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}"
+                                   Text="{Binding OverdraftText}" IsVisible="{Binding HasOverdraftText}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <TextBlock Text="{Binding BalanceText}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                        <controls:AlertBadge IsVisible="{Binding HasAlert}" Level="{Binding AlertLevel}"
+                                             Text="{Binding AlertText}" HorizontalAlignment="Right" />
+                    </StackPanel>
+
+                    <Button Grid.Column="3" Classes="icon-action" VerticalAlignment="Center"
+                            Command="{Binding EditCommand}"
+                            ToolTip.Tip="Modifier" AutomationProperties.Name="{Binding EditLabel}">
+                        <controls:Icon Kind="pencil" />
+                    </Button>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <StackPanel Spacing="24">
+        <Grid ColumnDefinitions="*,Auto">
+            <controls:PageHeader Title="Comptes" Subtitle="Vos comptes et leur patrimoine" />
+            <Button Grid.Column="1" Classes="accent" VerticalAlignment="Top"
+                    Command="{Binding NewAccountCommand}" IsVisible="{Binding HasAccounts}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:Icon Kind="plus" Width="18" Height="18" />
+                    <TextBlock Text="Nouveau compte" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <Border Classes="card" IsVisible="{Binding HasLoadError}">
+            <controls:AlertBadge Level="Danger" Text="{Binding LoadError}" />
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding IsEmpty}">
+            <StackPanel>
+                <controls:EmptyState Kind="bank"
+                                     Title="Aucun compte pour l'instant"
+                                     Message="Créez votre premier compte pour commencer : courant, livret, espèces… Vous choisissez son nom, son type et son solde de départ." />
+                <Button Classes="accent" HorizontalAlignment="Center" Margin="0,0,0,16"
+                        Command="{Binding NewAccountCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:Icon Kind="plus" Width="18" Height="18" />
+                        <TextBlock Text="Créer un compte" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding HasAccounts}">
+            <StackPanel Spacing="6">
+                <TextBlock Classes="secondary" Text="Patrimoine total" />
+                <TextBlock Text="{Binding TotalText}" FontSize="32" FontWeight="SemiBold" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding TotalCaption}" />
+            </StackPanel>
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding HasAccounts}">
+            <StackPanel>
+                <TextBlock Classes="section-title" Text="Comptes actifs" Margin="0,0,0,4" />
+                <ItemsControl ItemsSource="{Binding ActiveRows}" ItemTemplate="{StaticResource AccountRowTemplate}" />
+            </StackPanel>
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding HasArchived}">
+            <StackPanel>
+                <TextBlock Classes="section-title" Text="Comptes archivés" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Margin="0,2,0,4"
+                           Text="Ils restent consultables mais ne comptent pas dans le patrimoine total." />
+                <ItemsControl ItemsSource="{Binding ArchivedRows}" ItemTemplate="{StaticResource AccountRowTemplate}" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

@@ -1,0 +1,128 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        xmlns:controls="using:BudgetApp.Desktop.Controls"
+        x:Class="BudgetApp.Desktop.Views.AccountFormWindow"
+        x:DataType="vm:AccountFormViewModel"
+        Title="{Binding Title}"
+        Width="580"
+        SizeToContent="Height"
+        MaxHeight="780"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        FontSize="{DynamicResource FontSizeBody}"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+
+    <!-- Formulaire modal de création ou de modification d'un compte. Entrée = Enregistrer, Échap = Annuler. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="28" Spacing="18">
+            <TextBlock Classes="page-title" Text="{Binding Title}" />
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="Nom" FontWeight="SemiBold" />
+                <TextBox x:Name="NameBox" Text="{Binding Name}" AutomationProperties.Name="Nom du compte" />
+                <TextBlock Text="{Binding NameError}" IsVisible="{Binding HasNameError}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+            </StackPanel>
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="Type de compte" FontWeight="SemiBold" />
+                <ComboBox ItemsSource="{Binding Types}" SelectedItem="{Binding SelectedType}"
+                          HorizontalAlignment="Stretch" AutomationProperties.Name="Type de compte">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TypeChoiceViewModel">
+                            <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Text="{Binding TypeError}" IsVisible="{Binding HasTypeError}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                <StackPanel Spacing="6" IsVisible="{Binding ShowNewType}">
+                    <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}"
+                               Text="Le nouveau type est créé en même temps que le compte." />
+                    <TextBox Text="{Binding NewTypeName}" PlaceholderText="Nom du nouveau type"
+                             AutomationProperties.Name="Nom du nouveau type" />
+                    <TextBlock Text="{Binding NewTypeError}" IsVisible="{Binding HasNewTypeError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Solde initial" FontWeight="SemiBold" />
+                    <TextBox Text="{Binding BalanceText}" IsEnabled="{Binding IsBalanceEnabled}"
+                             AutomationProperties.Name="Solde initial" />
+                    <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                               Text="{Binding BalanceHelp}" />
+                    <TextBlock Text="{Binding BalanceError}" IsVisible="{Binding HasBalanceError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6">
+                    <TextBlock Text="Limite de découvert (facultatif)" FontWeight="SemiBold" />
+                    <TextBox Text="{Binding LimitText}" PlaceholderText="Aucune limite"
+                             AutomationProperties.Name="Limite de découvert" />
+                    <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                               Text="Vide : aucune limite. Zéro : aucun découvert autorisé." />
+                    <TextBlock Text="{Binding LimitError}" IsVisible="{Binding HasLimitError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+            </Grid>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Couleur" FontWeight="SemiBold" />
+                <ItemsControl ItemsSource="{Binding Colors}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ColorOptionViewModel">
+                            <Button Classes="plain" Command="{Binding SelectCommand}"
+                                    ToolTip.Tip="{Binding Label}" AutomationProperties.Name="{Binding Label}">
+                                <Border Classes="swatch" Classes.selected="{Binding IsSelected}">
+                                    <controls:AccountAvatar ColorKey="{Binding ColorKey}" IsSolid="True" Width="32" Height="32" />
+                                </Border>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Icône (facultative)" FontWeight="SemiBold" />
+                <ItemsControl ItemsSource="{Binding Icons}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:IconOptionViewModel">
+                            <Button Classes="plain" Command="{Binding SelectCommand}"
+                                    ToolTip.Tip="{Binding Label}" AutomationProperties.Name="{Binding Label}">
+                                <Border Classes="choice" Classes.selected="{Binding IsSelected}">
+                                    <Grid>
+                                        <controls:Icon Kind="{Binding IconKey}" IsVisible="{Binding HasIcon}"
+                                                       Width="22" Height="22"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <TextBlock Text="Aucune" IsVisible="{Binding HasNoIcon}" Margin="8,0"
+                                                   FontSize="{DynamicResource FontSizeCaption}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                <Button Content="Annuler" Command="{Binding CancelCommand}" IsCancel="True" />
+                <Button Content="Enregistrer" Command="{Binding SaveCommand}" IsDefault="True" Classes="accent" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

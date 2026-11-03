@@ -22,6 +22,16 @@
             <SolidColorBrush x:Key="DangerBackgroundBrush" Color="#FBE4DF" />
             <SolidColorBrush x:Key="DangerTextBrush" Color="#8A2A1A" />
             <SolidColorBrush x:Key="DangerBorderBrush" Color="#B8402C" />
+            <SolidColorBrush x:Key="AccountBlueBrush" Color="#2B5FD9" />
+            <SolidColorBrush x:Key="AccountGreenBrush" Color="#1E7A52" />
+            <SolidColorBrush x:Key="AccountRedBrush" Color="#B8402C" />
+            <SolidColorBrush x:Key="AccountOrangeBrush" Color="#C2570C" />
+            <SolidColorBrush x:Key="AccountYellowBrush" Color="#A87800" />
+            <SolidColorBrush x:Key="AccountPurpleBrush" Color="#7B4BC4" />
+            <SolidColorBrush x:Key="AccountPinkBrush" Color="#C2417A" />
+            <SolidColorBrush x:Key="AccountTealBrush" Color="#0F7C86" />
+            <SolidColorBrush x:Key="AccountGrayBrush" Color="#5B6577" />
+            <SolidColorBrush x:Key="AccountBrownBrush" Color="#7A5230" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <SolidColorBrush x:Key="AppBackgroundBrush" Color="#0F141C" />
@@ -41,6 +51,16 @@
             <SolidColorBrush x:Key="DangerBackgroundBrush" Color="#3E1D18" />
             <SolidColorBrush x:Key="DangerTextBrush" Color="#F4A595" />
             <SolidColorBrush x:Key="DangerBorderBrush" Color="#F0806B" />
+            <SolidColorBrush x:Key="AccountBlueBrush" Color="#6B93F0" />
+            <SolidColorBrush x:Key="AccountGreenBrush" Color="#4CC38A" />
+            <SolidColorBrush x:Key="AccountRedBrush" Color="#F0806B" />
+            <SolidColorBrush x:Key="AccountOrangeBrush" Color="#F2A04D" />
+            <SolidColorBrush x:Key="AccountYellowBrush" Color="#E8C34A" />
+            <SolidColorBrush x:Key="AccountPurpleBrush" Color="#B596F0" />
+            <SolidColorBrush x:Key="AccountPinkBrush" Color="#F08BB5" />
+            <SolidColorBrush x:Key="AccountTealBrush" Color="#52C7D1" />
+            <SolidColorBrush x:Key="AccountGrayBrush" Color="#9AA5B8" />
+            <SolidColorBrush x:Key="AccountBrownBrush" Color="#C9966B" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 

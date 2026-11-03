@@ -11,11 +11,12 @@ public partial class MainViewModel : ViewModelBase
     private NavigationItemViewModel _selectedItem;
 
     // Constructeur utilisé uniquement par l'aperçu du concepteur Avalonia.
-    public MainViewModel() : this(new AppSettings(), () => { })
+    public MainViewModel() : this(new AppSettings(), () => { }, null)
     {
     }
 
-    public MainViewModel(AppSettings appSettings, Action onSettingsChanged)
+    /// <param name="accounts">Page « Comptes » ; <c>null</c> pour l'aperçu du concepteur, qui ne doit jamais ouvrir la base.</param>
+    public MainViewModel(AppSettings appSettings, Action onSettingsChanged, AccountsViewModel? accounts)
     {
         IsSidebarCollapsed = appSettings.IsSidebarCollapsed;
 
@@ -31,7 +32,9 @@ public partial class MainViewModel : ViewModelBase
         var settings = new NavigationItemViewModel("Paramètres", "settings", settingsPage, Select);
 
         // Navigation plate (cahier des charges §19) : les pages sont directement accessibles, sans groupe.
-        Items = new List<NavigationItemViewModel> { dashboard, settings };
+        Items = accounts is null
+            ? new List<NavigationItemViewModel> { dashboard, settings }
+            : new List<NavigationItemViewModel> { dashboard, new("Comptes", "bank", accounts, Select), settings };
 
         _selectedItem = dashboard;
         dashboard.IsSelected = true;

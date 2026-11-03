@@ -54,4 +54,15 @@ public sealed class DialogService
         window.DataContext = new DeletionConfirmationViewModel(title, message, accountName, confirmLabel, cancelLabel, result => window.Close(result));
         return window.ShowDialog<bool>(_owner);
     }
+
+    /// <summary>
+    /// Ouvre le formulaire de création ou de modification d'un compte. Renvoie <c>true</c> si quelque chose a été enregistré
+    /// (la page relit alors les comptes), <c>false</c> si l'utilisateur annule ou ferme la fenêtre.
+    /// </summary>
+    public Task<bool> ShowAccountFormAsync(AccountFormViewModel form)
+    {
+        var window = new AccountFormWindow { DataContext = form };
+        form.CloseRequested += result => window.Close(result);
+        return window.ShowDialog<bool>(_owner);
+    }
 }

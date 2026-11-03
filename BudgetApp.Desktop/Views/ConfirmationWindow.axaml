@@ -1,0 +1,33 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        x:Class="BudgetApp.Desktop.Views.ConfirmationWindow"
+        x:DataType="vm:ConfirmationViewModel"
+        Title="{Binding Title}"
+        Width="480"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        FontSize="{DynamicResource FontSizeBody}"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+
+    <!-- Fenêtre modale de confirmation ou de message. Annuler, la croix et Échap ne font rien. -->
+    <StackPanel Margin="28" Spacing="20">
+        <TextBlock Classes="section-title" Text="{Binding Title}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+
+        <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+            <Button Content="{Binding CancelLabel}"
+                    Command="{Binding CancelCommand}"
+                    IsVisible="{Binding IsCancelVisible}"
+                    IsDefault="{Binding CancelIsDefault}"
+                    IsCancel="True" />
+            <Button Content="{Binding ConfirmLabel}"
+                    Command="{Binding ConfirmCommand}"
+                    IsDefault="{Binding ConfirmIsDefault}"
+                    Classes.danger="{Binding IsDestructive}" />
+        </StackPanel>
+    </StackPanel>
+</Window>

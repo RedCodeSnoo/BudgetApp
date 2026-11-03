@@ -19,6 +19,9 @@
             <SolidColorBrush x:Key="ExpenseBrush" Color="#B8402C" />
             <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#FBF1DC" />
             <SolidColorBrush x:Key="WarningTextBrush" Color="#7A4A0B" />
+            <SolidColorBrush x:Key="DangerBackgroundBrush" Color="#FBE4DF" />
+            <SolidColorBrush x:Key="DangerTextBrush" Color="#8A2A1A" />
+            <SolidColorBrush x:Key="DangerBorderBrush" Color="#B8402C" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <SolidColorBrush x:Key="AppBackgroundBrush" Color="#0F141C" />
@@ -35,6 +38,9 @@
             <SolidColorBrush x:Key="ExpenseBrush" Color="#F0806B" />
             <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#3A2E14" />
             <SolidColorBrush x:Key="WarningTextBrush" Color="#F0CE8A" />
+            <SolidColorBrush x:Key="DangerBackgroundBrush" Color="#3E1D18" />
+            <SolidColorBrush x:Key="DangerTextBrush" Color="#F4A595" />
+            <SolidColorBrush x:Key="DangerBorderBrush" Color="#F0806B" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 

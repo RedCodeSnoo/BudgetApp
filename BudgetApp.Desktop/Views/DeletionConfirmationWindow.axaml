@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        xmlns:controls="using:BudgetApp.Desktop.Controls"
+        x:Class="BudgetApp.Desktop.Views.DeletionConfirmationWindow"
+        x:DataType="vm:DeletionConfirmationViewModel"
+        Title="{Binding Title}"
+        Width="520"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        FontSize="{DynamicResource FontSizeBody}"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+
+    <!-- Confirmation renforcée : la saisie du nom active « Supprimer ». Entrée = Annuler. -->
+    <StackPanel Margin="28" Spacing="16">
+        <TextBlock Classes="section-title" Text="{Binding Title}" TextWrapping="Wrap" />
+        <controls:AlertBadge Level="Danger" Text="Cette suppression est définitive et irréversible." />
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+
+        <StackPanel Spacing="6">
+            <TextBlock Classes="secondary" Text="{Binding Prompt}" TextWrapping="Wrap" />
+            <TextBox Text="{Binding TypedName}"
+                     AutomationProperties.Name="Nom du compte à saisir pour confirmer" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+            <Button Content="{Binding CancelLabel}"
+                    Command="{Binding CancelCommand}"
+                    IsDefault="True"
+                    IsCancel="True" />
+            <Button Content="{Binding ConfirmLabel}"
+                    Command="{Binding ConfirmCommand}"
+                    Classes="danger" />
+        </StackPanel>
+    </StackPanel>
+</Window>

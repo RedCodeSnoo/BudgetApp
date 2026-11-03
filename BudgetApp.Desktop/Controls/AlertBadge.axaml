@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             x:Class="BudgetApp.Desktop.Controls.AlertBadge"
+             x:Name="Root">
+    <!-- Étiquette d'alerte : icône + libellé, jamais la couleur seule (cahier des charges §7.2 et §19). -->
+    <Border Classes="alert-badge"
+            Classes.danger="{Binding #Root.IsDanger}"
+            AutomationProperties.Name="{Binding #Root.Text}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <controls:Icon Kind="{Binding #Root.IconKind}"
+                           Width="18" Height="18"
+                           VerticalAlignment="Center" />
+            <TextBlock Text="{Binding #Root.Text}"
+                       VerticalAlignment="Center"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+    </Border>
+</UserControl>

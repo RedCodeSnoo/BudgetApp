@@ -72,6 +72,31 @@
         <Setter Property="Padding" Value="20" />
     </Style>
 
+    <!-- Étiquette d'alerte (AlertBadge) : avertissement, ou alerte forte avec la classe « danger ».
+         L'icône et le libellé portent le message ; la couleur ne fait que le renforcer. -->
+    <Style Selector="Border.alert-badge">
+        <Setter Property="Background" Value="{DynamicResource WarningBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource WarningTextBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource WarningTextBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Border.alert-badge.danger">
+        <Setter Property="Background" Value="{DynamicResource DangerBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource DangerTextBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="TextElement.FontWeight" Value="Bold" />
+    </Style>
+
+    <!-- Boutons de dialogue : le bouton qui détruit des données se distingue du bouton neutre. -->
+    <Style Selector="Button.danger">
+        <Setter Property="Background" Value="{DynamicResource DangerBorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+
     <!-- Textes. -->
     <Style Selector="TextBlock.page-title">
         <Setter Property="FontSize" Value="{DynamicResource FontSizeTitle}" />

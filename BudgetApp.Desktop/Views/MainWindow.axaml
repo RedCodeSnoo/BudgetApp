@@ -31,29 +31,20 @@
                     <TextBlock Classes="brand nav-label" Text="BudgetApp" />
                 </StackPanel>
 
-                <ItemsControl Grid.Row="1" ItemsSource="{Binding Groups}">
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding Items}">
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:NavigationGroupViewModel">
-                            <StackPanel>
-                                <TextBlock Classes="group-title nav-label" Text="{Binding Title}" />
-                                <ItemsControl ItemsSource="{Binding Items}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:NavigationItemViewModel">
-                                            <Button Classes="nav"
-                                                    Classes.selected="{Binding IsSelected}"
-                                                    Command="{Binding SelectCommand}"
-                                                    ToolTip.Tip="{Binding Title}"
-                                                    AutomationProperties.Name="{Binding Title}">
-                                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                                    <controls:Icon Kind="{Binding IconKind}" />
-                                                    <TextBlock Classes="nav-label" Text="{Binding Title}"
-                                                               VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
+                        <DataTemplate x:DataType="vm:NavigationItemViewModel">
+                            <Button Classes="nav"
+                                    Classes.selected="{Binding IsSelected}"
+                                    Command="{Binding SelectCommand}"
+                                    ToolTip.Tip="{Binding Title}"
+                                    AutomationProperties.Name="{Binding Title}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:Icon Kind="{Binding IconKind}" />
+                                    <TextBlock Classes="nav-label" Text="{Binding Title}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

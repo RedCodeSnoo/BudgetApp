@@ -30,18 +30,15 @@ public partial class MainViewModel : ViewModelBase
         });
         var settings = new NavigationItemViewModel("Paramètres", "settings", settingsPage, Select);
 
-        Groups = new List<NavigationGroupViewModel>
-        {
-            new("Principal", new List<NavigationItemViewModel> { dashboard }),
-            new("Configuration", new List<NavigationItemViewModel> { settings }),
-        };
+        // Navigation plate (cahier des charges §19) : les pages sont directement accessibles, sans groupe.
+        Items = new List<NavigationItemViewModel> { dashboard, settings };
 
         _selectedItem = dashboard;
         dashboard.IsSelected = true;
         CurrentPage = dashboard.Page;
     }
 
-    public IReadOnlyList<NavigationGroupViewModel> Groups { get; }
+    public IReadOnlyList<NavigationItemViewModel> Items { get; }
 
     [ObservableProperty]
     public partial ViewModelBase CurrentPage { get; set; }

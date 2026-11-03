@@ -22,11 +22,6 @@
         <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector="TextBlock.group-title">
-        <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
-        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="Margin" Value="10,16,0,6" />
-    </Style>
 
     <!-- Éléments de navigation. -->
     <Style Selector="Button.nav">

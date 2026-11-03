@@ -349,4 +349,77 @@ public class SqliteDatabaseTests
 
         Assert.False(Directory.Exists(directory));
     }
+
+    // ---- Ouverture en lecture seule (phase 4.3)
+
+    [Fact]
+    public void L_ouverture_en_lecture_seule_d_une_base_absente_echoue_sans_rien_creer()
+    {
+        using var temp = new TemporaryDatabase();
+
+        var exception = Assert.Throws<SqliteException>(() => temp.Database.OpenReadOnlyConnection());
+
+        Assert.Equal(14, exception.SqliteErrorCode);
+        Assert.False(Directory.Exists(temp.Directory));
+        Assert.False(File.Exists(temp.Database.DatabasePath));
+    }
+
+    [Fact]
+    public void Une_connexion_en_lecture_seule_lit_les_donnees_et_refuse_toute_ecriture()
+    {
+        using var temp = new TemporaryDatabase();
+        CreateTestTable(temp.Database);
+        temp.Database.InTransaction((writer, _) => writer.Execute("INSERT INTO test_values (id, value) VALUES (1, 'a')"));
+
+        using var connection = temp.Database.OpenReadOnlyConnection();
+
+        Assert.Equal("a", connection.Scalar<string>("SELECT value FROM test_values WHERE id = 1"));
+        var exception = Assert.Throws<SqliteException>(() =>
+            connection.Execute("INSERT INTO test_values (id, value) VALUES (2, 'b')"));
+        Assert.Equal(8, exception.SqliteErrorCode);
+        Assert.Equal(1, CountRows(temp.Database));
+    }
+
+    [Fact]
+    public void La_connexion_en_lecture_seule_applique_les_memes_reglages()
+    {
+        using var temp = new TemporaryDatabase();
+        CreateTestTable(temp.Database);
+
+        using var connection = temp.Database.OpenReadOnlyConnection();
+
+        Assert.Equal(1, connection.Scalar<long>("PRAGMA foreign_keys;"));
+        Assert.Equal(2, connection.Scalar<long>("PRAGMA synchronous;"));
+        Assert.Equal(5000, connection.Scalar<long>("PRAGMA busy_timeout;"));
+    }
+
+    [Fact]
+    public void Un_fichier_vide_s_ouvre_en_lecture_seule_comme_une_base_sans_objet_et_reste_vide()
+    {
+        using var temp = new TemporaryDatabase();
+        Directory.CreateDirectory(temp.Directory);
+        File.WriteAllBytes(temp.Database.DatabasePath, []);
+
+        using (var connection = temp.Database.OpenReadOnlyConnection())
+        {
+            Assert.Equal(0, connection.Scalar<long>("PRAGMA user_version;"));
+            Assert.Equal(0, connection.Scalar<long>("SELECT COUNT(*) FROM sqlite_master"));
+        }
+
+        Assert.Equal(0, new FileInfo(temp.Database.DatabasePath).Length);
+    }
+
+    [Fact]
+    public void Le_fichier_est_libere_apres_la_fermeture_d_une_connexion_en_lecture_seule()
+    {
+        using var temp = new TemporaryDatabase();
+        CreateTestTable(temp.Database);
+
+        using (var connection = temp.Database.OpenReadOnlyConnection())
+            Assert.Equal(0, connection.Scalar<long>("SELECT COUNT(*) FROM test_values"));
+
+        File.Delete(temp.Database.DatabasePath);
+
+        Assert.False(File.Exists(temp.Database.DatabasePath));
+    }
 }

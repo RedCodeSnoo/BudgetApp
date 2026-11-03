@@ -264,6 +264,8 @@ Generated_Code/
 # because we have git ;-)
 _UpgradeReport_Files/
 Backup*/
+# Exception: dossier de code source (copies de securite de la base), pas des fichiers de sauvegarde Visual Studio
+!BudgetApp.Infrastructure/Backups/
 UpgradeLog*.XML
 UpgradeLog*.htm
 ServiceFabricBackup/

@@ -14,6 +14,7 @@ public sealed class SqliteDatabase
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
 
     private readonly string _connectionString;
+    private readonly string _readOnlyConnectionString;
 
     public SqliteDatabase(DataLocation location, TimeSpan? timeout = null)
     {
@@ -37,6 +38,11 @@ public sealed class SqliteDatabase
             // en secondes entières) : sans cela, le délai demandé ici ne serait pas respecté.
             DefaultTimeout = (int)Math.Ceiling(effectiveTimeout.TotalSeconds),
         }.ToString();
+
+        _readOnlyConnectionString = new SqliteConnectionStringBuilder(_connectionString)
+        {
+            Mode = SqliteOpenMode.ReadOnly,
+        }.ToString();
     }
 
     public string DatabasePath { get; }
@@ -56,7 +62,34 @@ public sealed class SqliteDatabase
     {
         Directory.CreateDirectory(RootDirectory);
 
-        var connection = new SqliteConnection(_connectionString);
+        return Open(_connectionString);
+    }
+
+    /// <summary>
+    /// Ouvre une connexion en lecture seule, pour inspecter une base existante sans risquer de l'écrire.
+    /// Ni le dossier ni le fichier ne sont créés : si la base n'existe pas, l'ouverture échoue avec une
+    /// <see cref="SqliteException"/>. Les mêmes réglages et vérifications que <see cref="OpenConnection"/> s'appliquent.
+    /// L'appelant doit fermer la connexion.
+    /// </summary>
+    public SqliteConnection OpenReadOnlyConnection() => Open(_readOnlyConnectionString);
+
+    // Contrôle d'intégrité rapide (PRAGMA quick_check) : null si tout va bien, sinon le début du rapport d'erreurs.
+    internal static string? QuickCheck(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA quick_check;";
+
+        var messages = new List<string>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read() && messages.Count < 5)
+            messages.Add(reader.GetString(0));
+
+        return messages is ["ok"] ? null : string.Join(" | ", messages);
+    }
+
+    private SqliteConnection Open(string connectionString)
+    {
+        var connection = new SqliteConnection(connectionString);
         try
         {
             connection.Open();

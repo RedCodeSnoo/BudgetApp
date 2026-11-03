@@ -48,8 +48,8 @@ public sealed class MigrationRunner
     public int LatestVersion => _migrations.Length;
 
     /// <summary>
-    /// Lit l'état de la base sans rien écrire. Si le fichier n'existe pas, rien n'est créé : la base est considérée
-    /// comme vide (version 0). Les erreurs de stockage (fichier illisible, droits) remontent telles quelles.
+    /// Lit l'état de la base sans rien écrire (connexion en lecture seule). Si le fichier n'existe pas, rien n'est créé :
+    /// la base est considérée comme vide (version 0). Les erreurs de stockage (fichier illisible, droits) remontent telles quelles.
     /// </summary>
     public MigrationInspection Inspect(SqliteDatabase database)
     {
@@ -58,7 +58,7 @@ public sealed class MigrationRunner
         if (!File.Exists(database.DatabasePath))
             return new MigrationInspection(0, LatestVersion, HasUserObjects: false);
 
-        using var connection = database.OpenConnection();
+        using var connection = database.OpenReadOnlyConnection();
 
         var version = ReadVersion(connection);
         using var command = connection.CreateCommand();

@@ -487,3 +487,4 @@ $RECYCLE.BIN/
 *.sqlite3
 *.db-wal
 *.db-shm
+*.db-journal

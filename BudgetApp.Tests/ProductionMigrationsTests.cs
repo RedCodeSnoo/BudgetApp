@@ -6,15 +6,17 @@ namespace BudgetApp.Tests;
 
 // Garde du catalogue livré. Ces tests n'ouvrent aucune base.
 //
-// Comment ajouter une migration de production (à partir de la phase 5) :
+// Comment ajouter une migration de production :
 //  1. ajouter la migration à la fin de ProductionMigrations.All ;
-//  2. calculer son empreinte avec Fingerprint et l'ajouter à ShippedFingerprints ci-dessous ;
-//  3. supprimer le test La_phase_4_2_ne_livre_aucune_migration.
+//  2. calculer son empreinte avec Fingerprint et l'ajouter à ShippedFingerprints ci-dessous.
 // Une migration déjà livrée ne se modifie jamais : toute correction est une nouvelle migration.
 public class ProductionMigrationsTests
 {
     // Version -> empreinte SHA-256 (hexadécimale, minuscules) du SQL de la migration, fins de ligne normalisées en LF.
-    private static readonly Dictionary<int, string> ShippedFingerprints = new();
+    private static readonly Dictionary<int, string> ShippedFingerprints = new()
+    {
+        [1] = "779b9c3ccd1862308d22b9c8695338c69371d808fb0d740a67f8ff8c6a8e74e8", // CreateAccounts (phase 5.2)
+    };
 
     // Empreinte SHA-256 du SQL, les fins de ligne CRLF et CR étant d'abord ramenées à LF pour que l'empreinte
     // ne dépende pas de la configuration de fins de ligne de Git.
@@ -41,13 +43,13 @@ public class ProductionMigrationsTests
         Assert.Throws<NotSupportedException>(() => list.Add(new Migration(1, "intruse", "SELECT 1;")));
     }
 
-    // Documente l'état de la phase 4.2 : aucune table métier n'est créée. À supprimer avec l'arrivée de la première
-    // migration de production (voir l'en-tête de la classe).
     [Fact]
-    public void La_phase_4_2_ne_livre_aucune_migration()
+    public void La_migration_1_cree_les_comptes_et_les_types()
     {
-        Assert.Empty(ProductionMigrations.All);
-        Assert.Empty(ShippedFingerprints);
+        var first = Assert.Single(ProductionMigrations.All);
+
+        Assert.Equal(1, first.Version);
+        Assert.Equal("CreateAccounts", first.Name);
     }
 
     [Fact]

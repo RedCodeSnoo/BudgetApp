@@ -15,6 +15,9 @@ public enum CategorySaveStatus
 
     /// <summary>La catégorie à modifier n'existe pas.</summary>
     NotFound,
+
+    /// <summary>Le type d'une catégorie utilisée par au moins une opération n'est plus modifiable (point 25(c) du §28) ; rien n'est écrit.</summary>
+    KindLocked,
 }
 
 /// <summary>Résultat de la création ou de la modification d'une catégorie.</summary>

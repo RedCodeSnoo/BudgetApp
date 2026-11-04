@@ -15,6 +15,10 @@ namespace BudgetApp.Infrastructure.Persistence.Migrations;
 /// La migration 2 crée les catégories (phase 6) : type en 0 (dépense) ou 1 (revenu), état en 0 (active) ou 1 (inactive),
 /// couleur et icône facultatives, nom unique <b>dans un même type</b>. Les opérations (phase 7) référenceront les
 /// catégories par une colonne qui se met à NULL à la suppression d'une catégorie.
+///
+/// La migration 3 crée les opérations (phase 7) : un virement est une seule ligne qui relie deux comptes ; la mention « compte supprimé » et les
+/// comptes encore présents sont cohérents par contrainte ; supprimer une catégorie rend ses opérations « sans catégorie » (<c>ON DELETE SET NULL</c>) ;
+/// la base refuse de supprimer un compte dont une opération perdrait son compte sans que le dépôt ait appliqué la règle de <c>Core</c> avant.
 /// </summary>
 public static class ProductionMigrations
 {
@@ -22,6 +26,7 @@ public static class ProductionMigrations
     {
         new Migration(1, "CreateAccounts", CreateAccountsSql),
         new Migration(2, "CreateCategories", CreateCategoriesSql),
+        new Migration(3, "CreateOperations", CreateOperationsSql),
     });
 
     private const string CreateAccountsSql = """
@@ -59,5 +64,39 @@ public static class ProductionMigrations
         icon_key    TEXT,
         UNIQUE (kind, name_key)
     );
+    """;
+
+    private const string CreateOperationsSql = """
+    CREATE TABLE operations (
+        id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+        type                   INTEGER NOT NULL CHECK (typeof(type) = 'integer' AND type IN (0, 1, 2, 3)),
+        operation_date         TEXT NOT NULL CHECK (operation_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        description            TEXT NOT NULL CHECK (length(description) > 0),
+        amount_cents           INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer'),
+        account_id             INTEGER REFERENCES accounts (id) ON DELETE SET NULL,
+        destination_account_id INTEGER REFERENCES accounts (id) ON DELETE SET NULL,
+        deleted_mark           INTEGER NOT NULL DEFAULT 0 CHECK (typeof(deleted_mark) = 'integer' AND deleted_mark IN (0, 1, 2)),
+        category_id            INTEGER REFERENCES categories (id) ON DELETE SET NULL,
+        note                   TEXT,
+        observed_balance_cents INTEGER CHECK (observed_balance_cents IS NULL OR typeof(observed_balance_cents) = 'integer'),
+        reason                 TEXT,
+        created_on             TEXT NOT NULL CHECK (created_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        modified_on            TEXT NOT NULL CHECK (modified_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        CHECK (type = 3 OR amount_cents > 0),
+        CHECK (type <> 3 OR amount_cents <> 0),
+        CHECK (type = 2 OR (account_id IS NOT NULL AND destination_account_id IS NULL AND deleted_mark = 0)),
+        CHECK (type <> 2 OR (
+            (account_id IS NOT NULL AND destination_account_id IS NOT NULL AND account_id <> destination_account_id AND deleted_mark = 0)
+            OR (account_id IS NULL AND destination_account_id IS NOT NULL AND deleted_mark = 1)
+            OR (account_id IS NOT NULL AND destination_account_id IS NULL AND deleted_mark = 2))),
+        CHECK (category_id IS NULL OR type IN (0, 1)),
+        CHECK ((type = 3) = (observed_balance_cents IS NOT NULL)),
+        CHECK (type = 3 OR reason IS NULL)
+    );
+
+    CREATE INDEX operations_account_date ON operations (account_id, operation_date);
+    CREATE INDEX operations_destination_account ON operations (destination_account_id);
+    CREATE INDEX operations_category ON operations (category_id);
+    CREATE INDEX operations_date ON operations (operation_date);
     """;
 }

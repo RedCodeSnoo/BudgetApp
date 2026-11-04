@@ -1,6 +1,7 @@
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Categories;
 using BudgetApp.Infrastructure.Accounts;
+using BudgetApp.Infrastructure.Operations;
 using BudgetApp.Infrastructure.Persistence;
 using Microsoft.Data.Sqlite;
 
@@ -12,8 +13,8 @@ namespace BudgetApp.Infrastructure.Categories;
 /// (nom déjà pris dans le type…) et l'écriture qui suit ne peuvent pas être séparées par une autre modification.
 /// Les règles de saisie viennent de <c>Core</c> ; les refus attendus sont des valeurs de retour, seules les pannes
 /// (disque, verrou) lèvent des exceptions. Le nom est enregistré normalisé, avec sa clé d'unicité, unique dans un même type.
-/// Aucune opération n'existe encore : supprimer une catégorie ne porte que sur la catégorie. En phase 7, la colonne de catégorie
-/// des opérations sera créée avec <c>ON DELETE SET NULL</c> : les opérations deviendront alors « sans catégorie » à la suppression.
+/// Supprimer une catégorie supprime sa ligne ; la colonne de catégorie des opérations est créée avec <c>ON DELETE SET NULL</c> :
+/// les opérations qui l'utilisaient deviennent « sans catégorie », sans être supprimées ni modifiées dans leurs autres champs.
 /// </summary>
 public sealed class CategoryRepository
 {
@@ -75,8 +76,8 @@ public sealed class CategoryRepository
 
     /// <summary>
     /// Modifie le nom, le type, la couleur et l'icône d'une catégorie, active ou inactive ; son état ne change pas.
-    /// Le type peut changer tant qu'aucune opération n'utilise la catégorie (<see cref="CategoryKindRule"/>) : aucune opération
-    /// n'existe encore, la vérification en base se fera en phase 7, dans cette même transaction.
+    /// Le type peut changer tant qu'aucune opération n'utilise la catégorie (<see cref="CategoryKindRule"/>) : la vérification est faite
+    /// dans cette même transaction, et le changement est refusé (<see cref="CategorySaveStatus.KindLocked"/>) dès qu'une opération l'utilise.
     /// </summary>
     public CategorySaveResult UpdateCategory(long id, CategoryInput input)
     {
@@ -90,6 +91,9 @@ public sealed class CategoryRepository
             var current = CategoryRows.ReadCategories(connection, transaction, "WHERE id = $id", ("$id", id)).FirstOrDefault();
             if (current is null)
                 return CategorySaveResult.Failed(CategorySaveStatus.NotFound);
+
+            if (valid.Kind != current.Kind && !CategoryKindRule.CanChange(OperationRows.CategoryIsUsed(connection, transaction, id)))
+                return CategorySaveResult.Failed(CategorySaveStatus.KindLocked);
 
             if (NameKeyTaken(connection, transaction, valid.Kind, valid.Name!, excludingId: id))
                 return CategorySaveResult.Failed(CategorySaveStatus.DuplicateName);
@@ -126,7 +130,7 @@ public sealed class CategoryRepository
 
     /// <summary>
     /// Supprime définitivement une catégorie, active ou inactive. Renvoie <c>false</c> si elle n'existe pas.
-    /// Les opérations qui l'utilisaient deviendront « sans catégorie » (règle décidée, mise en œuvre avec les opérations en phase 7).
+    /// Les opérations qui l'utilisaient deviennent « sans catégorie » (<c>ON DELETE SET NULL</c>, décision du 2026-11-04).
     /// </summary>
     public bool DeleteCategory(long id)
     {

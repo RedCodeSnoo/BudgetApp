@@ -1,4 +1,6 @@
 using BudgetApp.Core.Accounts;
+using BudgetApp.Core.Operations;
+using BudgetApp.Infrastructure.Operations;
 using BudgetApp.Infrastructure.Persistence;
 using Microsoft.Data.Sqlite;
 
@@ -175,9 +177,10 @@ public sealed class AccountRepository
             if (current is null)
                 return AccountSaveResult.Failed(AccountSaveStatus.AccountNotFound);
 
-            // Aucune opération n'existe encore (phase 5) : seule la règle de l'état s'applique. La vérification
-            // « aucune opération » se fera en phase 7, dans cette même transaction.
-            if (valid.InitialBalance != current.InitialBalance && !InitialBalanceRule.CanEdit(current.State, hasOperations: false))
+            // Le solde initial n'est modifiable que tant que le compte est actif et qu'aucune opération ne le concerne (§7, point 32(f) du §28) ;
+            // la vérification est faite dans cette même transaction.
+            if (valid.InitialBalance != current.InitialBalance
+                && !InitialBalanceRule.CanEdit(current.State, OperationRows.AccountHasOperations(connection, transaction, id)))
                 return AccountSaveResult.Failed(AccountSaveStatus.InitialBalanceLocked);
 
             if (!TypeExists(connection, transaction, typeId))
@@ -224,12 +227,41 @@ public sealed class AccountRepository
 
     /// <summary>
     /// Supprime définitivement un compte, actif ou archivé. Renvoie <c>false</c> si le compte n'existe pas.
-    /// Les règles sur les opérations et les virements d'un compte supprimé seront ajoutées avec elles (phase 7).
+    /// Dans la même transaction, la règle de <see cref="AccountDeletionRule"/> est appliquée à chaque opération du compte : les dépenses, revenus et
+    /// ajustements du compte sont supprimés ; un virement est conservé sur l'autre compte, avec la mention « compte supprimé » et sans le nom de l'ancien compte
+    /// (§7.4, point 30 du §28, version 2.9) ; un virement qui ne relie plus aucun compte disparaît. Tout est écrit ou rien.
     /// </summary>
     public bool DeleteAccount(long id)
     {
         return _database.InTransaction((connection, transaction) =>
-            connection.Run(transaction, "DELETE FROM accounts WHERE id = $id;", ("$id", id)) > 0);
+        {
+            var operations = OperationRows.ReadOperations(
+                connection,
+                transaction,
+                "WHERE account_id = $id OR destination_account_id = $id",
+                ("$id", id));
+
+            foreach (var operation in operations)
+            {
+                var after = AccountDeletionRule.Apply(operation, id);
+                if (after is null)
+                {
+                    connection.Run(transaction, "DELETE FROM operations WHERE id = $operationId;", ("$operationId", operation.Id));
+                }
+                else
+                {
+                    connection.Run(
+                        transaction,
+                        "UPDATE operations SET account_id = $account, destination_account_id = $destination, deleted_mark = $mark WHERE id = $operationId;",
+                        ("$account", after.AccountId),
+                        ("$destination", after.DestinationAccountId),
+                        ("$mark", (long)after.DeletedMark),
+                        ("$operationId", operation.Id));
+                }
+            }
+
+            return connection.Run(transaction, "DELETE FROM accounts WHERE id = $id;", ("$id", id)) > 0;
+        });
     }
 
     // ------------------------------------------------------------------ Aides

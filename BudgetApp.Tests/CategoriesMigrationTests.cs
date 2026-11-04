@@ -39,12 +39,12 @@ public class CategoriesMigrationTests
     // ---- Structure
 
     [Fact]
-    public void La_migration_2_cree_la_table_et_passe_la_version_a_2()
+    public void La_migration_2_cree_la_table_et_le_catalogue_complet_passe_la_version_a_la_derniere()
     {
         using var db = new CategoriesDatabase();
         using var connection = db.Database.OpenConnection();
 
-        Assert.Equal(2, connection.Scalar<long>("PRAGMA user_version"));
+        Assert.Equal(ProductionMigrations.All.Count, connection.Scalar<long>("PRAGMA user_version"));
         Assert.Equal(1, connection.Scalar<long>("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'categories'"));
     }
 
@@ -194,7 +194,7 @@ public class CategoriesMigrationTests
     // ---- Application de la migration à une base existante
 
     [Fact]
-    public void Une_base_en_version_1_avec_des_comptes_recoit_la_migration_2_apres_une_copie_de_securite()
+    public void Une_base_en_version_1_avec_des_comptes_recoit_les_migrations_suivantes_apres_une_copie_de_securite()
     {
         using var temp = new TemporaryDatabase();
         var versionOne = new MigrationRunner(ProductionMigrations.All.Take(1).ToList());
@@ -217,7 +217,7 @@ public class CategoriesMigrationTests
         Assert.NotNull(migrated.SafetyCopyPath);
         Assert.True(File.Exists(migrated.SafetyCopyPath));
         using var after = temp.Database.OpenConnection();
-        Assert.Equal(2, after.Scalar<long>("PRAGMA user_version"));
+        Assert.Equal(ProductionMigrations.All.Count, after.Scalar<long>("PRAGMA user_version"));
         Assert.Equal(12345, after.Scalar<long>("SELECT initial_balance_cents FROM accounts WHERE id = 1"));
         Assert.Equal(0, after.Scalar<long>("SELECT count(*) FROM categories"));
     }

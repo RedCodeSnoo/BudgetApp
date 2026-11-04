@@ -17,6 +17,7 @@ public class ProductionMigrationsTests
     {
         [1] = "779b9c3ccd1862308d22b9c8695338c69371d808fb0d740a67f8ff8c6a8e74e8", // CreateAccounts (phase 5.2)
         [2] = "bc62bf45feb14977a4bc409ae005241fb4e07f39cd7033e4aeefcf55a980d1d8", // CreateCategories (phase 6.2)
+        [3] = "8225c7d3ed2bfa95819d289121340a7cd6cda846a055fff1871a690cdcf64fbd", // CreateOperations (phase 7.2)
     };
 
     // Empreinte SHA-256 du SQL, les fins de ligne CRLF et CR étant d'abord ramenées à LF pour que l'empreinte
@@ -63,9 +64,18 @@ public class ProductionMigrationsTests
     }
 
     [Fact]
-    public void Le_catalogue_de_production_contient_deux_migrations()
+    public void La_migration_3_cree_les_operations()
     {
-        Assert.Equal(2, ProductionMigrations.All.Count);
+        var third = ProductionMigrations.All[2];
+
+        Assert.Equal(3, third.Version);
+        Assert.Equal("CreateOperations", third.Name);
+    }
+
+    [Fact]
+    public void Le_catalogue_de_production_contient_trois_migrations()
+    {
+        Assert.Equal(3, ProductionMigrations.All.Count);
     }
 
     [Fact]

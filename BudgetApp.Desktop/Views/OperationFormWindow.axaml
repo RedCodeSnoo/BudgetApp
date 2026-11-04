@@ -1,0 +1,119 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        x:Class="BudgetApp.Desktop.Views.OperationFormWindow"
+        x:DataType="vm:OperationFormViewModel"
+        Title="{Binding Title}"
+        Width="580"
+        SizeToContent="Height"
+        MaxHeight="820"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        FontSize="{DynamicResource FontSizeBody}"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+
+    <Window.Resources>
+        <DataTemplate x:Key="ChoiceTemplate" x:DataType="vm:FilterChoiceViewModel">
+            <TextBlock Text="{Binding Label}" />
+        </DataTemplate>
+    </Window.Resources>
+
+    <!-- Formulaire modal de création ou de modification d'une dépense ou d'un revenu. Entrée = Enregistrer, Échap = Annuler. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="28" Spacing="16">
+            <TextBlock Classes="page-title" Text="{Binding Title}" />
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Type" FontWeight="SemiBold" />
+                <ItemsControl ItemsSource="{Binding TypeOptions}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="10" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:OperationTypeOptionViewModel">
+                            <Button Classes="plain" Command="{Binding SelectCommand}" AutomationProperties.Name="{Binding Label}">
+                                <Border Classes="choice" Classes.selected="{Binding IsSelected}" MinWidth="120">
+                                    <TextBlock Text="{Binding Label}" Margin="12,0"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Date" FontWeight="SemiBold" />
+                    <TextBox Text="{Binding DateText}" PlaceholderText="jj/mm/aaaa" AutomationProperties.Name="Date de l'opération" />
+                    <TextBlock Text="{Binding DateError}" IsVisible="{Binding HasDateError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6">
+                    <TextBlock Text="Montant" FontWeight="SemiBold" />
+                    <TextBox x:Name="AmountBox" Text="{Binding AmountText}" PlaceholderText="0,00" AutomationProperties.Name="Montant" />
+                    <TextBlock Text="{Binding AmountError}" IsVisible="{Binding HasAmountError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+            </Grid>
+
+            <Border IsVisible="{Binding HasPlannedNotice}" Padding="10,8" CornerRadius="8"
+                    Background="{DynamicResource WarningBackgroundBrush}">
+                <TextBlock Text="{Binding PlannedNotice}" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeCaption}"
+                           Foreground="{DynamicResource WarningTextBrush}" />
+            </Border>
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="Description" FontWeight="SemiBold" />
+                <TextBox x:Name="DescriptionBox" Text="{Binding Description}" PlaceholderText="Courses de la semaine"
+                         AutomationProperties.Name="Description" />
+                <TextBlock Text="{Binding DescriptionError}" IsVisible="{Binding HasDescriptionError}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Compte" FontWeight="SemiBold" />
+                    <ComboBox ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}"
+                              ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Compte" />
+                    <TextBlock Text="{Binding AccountError}" IsVisible="{Binding HasAccountError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6">
+                    <TextBlock Text="Catégorie (facultative)" FontWeight="SemiBold" />
+                    <ComboBox ItemsSource="{Binding CategoryChoices}" SelectedItem="{Binding SelectedCategory}"
+                              ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Catégorie" />
+                    <TextBlock Text="{Binding CategoryError}" IsVisible="{Binding HasCategoryError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+            </Grid>
+
+            <Border IsVisible="{Binding HasCategoryNotice}" Padding="10,8" CornerRadius="8"
+                    Background="{DynamicResource AccentSoftBrush}">
+                <TextBlock Text="{Binding CategoryNotice}" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeCaption}" />
+            </Border>
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="Note (facultative)" FontWeight="SemiBold" />
+                <TextBox Text="{Binding Note}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="120"
+                         AutomationProperties.Name="Note" />
+                <TextBlock Text="{Binding NoteError}" IsVisible="{Binding HasNoteError}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding GeneralError}" IsVisible="{Binding HasGeneralError}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+
+            <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                <Button Content="Annuler" Command="{Binding CancelCommand}" IsCancel="True" />
+                <Button Content="Enregistrer" Command="{Binding SaveCommand}" IsDefault="True" Classes="accent" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

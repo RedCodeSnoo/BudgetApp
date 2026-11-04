@@ -17,7 +17,7 @@
         <!-- Une ligne de la liste : date, description avec étiquettes, détail, montant. Aucun bouton d'action dans cette sous-étape. -->
         <DataTemplate x:Key="OperationRowTemplate" x:DataType="vm:OperationRowViewModel">
             <Border Padding="0,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
-                <Grid ColumnDefinitions="96,*,Auto" ColumnSpacing="16">
+                <Grid ColumnDefinitions="96,*,Auto,Auto" ColumnSpacing="16">
                     <TextBlock Text="{Binding DateText}" Classes="secondary" VerticalAlignment="Top" />
 
                     <StackPanel Grid.Column="1" Spacing="2">
@@ -41,6 +41,20 @@
 
                     <TextBlock Grid.Column="2" Text="{Binding AmountText}" FontWeight="SemiBold" VerticalAlignment="Top"
                                Classes.income="{Binding IsIncome}" Classes.expense="{Binding IsExpense}" />
+
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top" MinWidth="76"
+                                HorizontalAlignment="Right">
+                        <Button Classes="icon-action" Command="{Binding EditCommand}" IsVisible="{Binding CanAct}"
+                                ToolTip.Tip="Modifier" AutomationProperties.Name="{Binding EditLabel}">
+                            <controls:Icon Kind="pencil" />
+                        </Button>
+                        <Button Classes="icon-action" Command="{Binding DeleteCommand}" IsVisible="{Binding CanAct}"
+                                ToolTip.Tip="Supprimer" AutomationProperties.Name="{Binding DeleteLabel}">
+                            <controls:Icon Kind="trash" />
+                        </Button>
+                        <TextBlock Text="Compte archivé" IsVisible="{Binding IsLocked}" Classes="secondary"
+                                   FontSize="{DynamicResource FontSizeCaption}" VerticalAlignment="Center" />
+                    </StackPanel>
                 </Grid>
             </Border>
         </DataTemplate>
@@ -51,16 +65,33 @@
     </UserControl.Resources>
 
     <StackPanel Spacing="24">
-        <controls:PageHeader Title="Opérations" Subtitle="Consultez vos dépenses, revenus, virements et ajustements" />
+        <Grid ColumnDefinitions="*,Auto">
+            <controls:PageHeader Title="Opérations" Subtitle="Consultez vos dépenses, revenus, virements et ajustements" />
+            <Button Grid.Column="1" Classes="accent" VerticalAlignment="Top" Command="{Binding NewOperationCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:Icon Kind="plus" Width="18" Height="18" />
+                    <TextBlock Text="Nouvelle opération" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+        </Grid>
 
         <Border Classes="card" IsVisible="{Binding HasLoadError}">
             <controls:AlertBadge Level="Danger" Text="{Binding LoadError}" />
         </Border>
 
         <Border Classes="card" IsVisible="{Binding IsEmpty}">
-            <controls:EmptyState Kind="wallet"
-                                 Title="Aucune opération pour l'instant"
-                                 Message="Les dépenses, revenus, virements et ajustements enregistrés apparaîtront ici." />
+            <StackPanel>
+                <controls:EmptyState Kind="wallet"
+                                     Title="Aucune opération pour l'instant"
+                                     Message="Enregistrez vos dépenses et vos revenus : ils apparaîtront ici, avec les virements et les ajustements." />
+                <Button Classes="accent" HorizontalAlignment="Center" Margin="0,0,0,16"
+                        Command="{Binding NewOperationCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:Icon Kind="plus" Width="18" Height="18" />
+                        <TextBlock Text="Créer une opération" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
         </Border>
 
         <!-- Filtres combinables : une opération doit satisfaire tous les filtres renseignés. -->

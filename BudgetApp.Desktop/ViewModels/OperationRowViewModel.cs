@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
+using System.Threading.Tasks;
+using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Monetary;
 using BudgetApp.Core.Operations;
+using CommunityToolkit.Mvvm.Input;
 
 namespace BudgetApp.Desktop.ViewModels;
 
@@ -11,18 +13,26 @@ namespace BudgetApp.Desktop.ViewModels;
 /// montant et étiquettes. Il présente l'opération telle que <c>Core</c> et le dépôt la fournissent ; il ne calcule aucune règle financière.
 /// Le signe du montant et les étiquettes disent le type et l'état : la couleur ne les porte jamais seule.
 /// </summary>
-public sealed class OperationRowViewModel : ViewModelBase
+public sealed partial class OperationRowViewModel : ViewModelBase
 {
-    private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
+    private readonly Func<OperationRowViewModel, Task> _edit;
+    private readonly Func<OperationRowViewModel, Task> _delete;
 
     public OperationRowViewModel(
         Operation operation,
         DateOnly today,
         IReadOnlyDictionary<long, string> accountNames,
-        IReadOnlyDictionary<long, string> categoryNames)
+        IReadOnlyDictionary<long, string> categoryNames,
+        IReadOnlyDictionary<long, AccountState> accountStates,
+        Func<OperationRowViewModel, Task> edit,
+        Func<OperationRowViewModel, Task> delete)
     {
         Operation = operation;
-        DateText = operation.Date.ToString("dd/MM/yyyy", French);
+        _edit = edit;
+        _delete = delete;
+        DateText = FrenchDate.Format(operation.Date);
+        IsLocked = OperationLock.IsLockedByArchivedAccount(operation, accountStates);
+        CanAct = !IsLocked && operation.Type is OperationType.Expense or OperationType.Income;
         IsPlanned = OperationStatus.StateOn(operation.Date, today) == OperationState.Planned;
         Detail = BuildDetail(operation, accountNames, categoryNames);
         (AmountText, IsIncome, IsExpense) = BuildAmount(operation);
@@ -57,6 +67,22 @@ public sealed class OperationRowViewModel : ViewModelBase
 
     /// <summary>Opération datée dans le futur : elle n'affecte pas encore les soldes réels.</summary>
     public bool IsPlanned { get; }
+
+    /// <summary>Un compte de l'opération est archivé : elle n'est ni modifiable ni supprimable tant qu'il l'est (§7.4).</summary>
+    public bool IsLocked { get; }
+
+    /// <summary>Les boutons « Modifier » et « Supprimer » sont proposés : dépense ou revenu d'un compte actif (les virements et ajustements viennent aux sous-étapes 7.6 et 7.7).</summary>
+    public bool CanAct { get; }
+
+    public string EditLabel => "Modifier l'opération " + Operation.Description;
+
+    public string DeleteLabel => "Supprimer l'opération " + Operation.Description;
+
+    [RelayCommand]
+    private Task Edit() => _edit(this);
+
+    [RelayCommand]
+    private Task Delete() => _delete(this);
 
     private static string BuildDetail(
         Operation operation,

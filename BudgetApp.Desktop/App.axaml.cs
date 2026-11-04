@@ -74,13 +74,21 @@ public partial class App : Application
                 (title, message, confirmLabel) => dialogs.ConfirmAsync(title, message, confirmLabel),
                 (title, message, accountName) => dialogs.ConfirmAccountDeletionAsync(title, message, accountName),
                 TimeProvider.System);
+            var operations = new OperationsViewModel(
+                operationRepository,
+                repository,
+                categoryRepository,
+                TimeProvider.System,
+                dialogs.ShowOperationFormAsync,
+                (title, message) => dialogs.ShowMessageAsync(title, message),
+                (title, message) => dialogs.ConfirmAsync(title, message, "Supprimer", confirmIsDefault: false, isDestructive: true));
             var categories = new CategoriesViewModel(
                 categoryRepository,
                 operationRepository,
                 dialogs.ShowCategoryFormAsync,
                 (title, message) => dialogs.ShowMessageAsync(title, message),
                 (title, message) => dialogs.ConfirmAsync(title, message, "Supprimer", confirmIsDefault: false, isDestructive: true));
-            var viewModel = new MainViewModel(settings, () => TrySave(store, settings), accounts, categories);
+            var viewModel = new MainViewModel(settings, () => TrySave(store, settings), accounts, categories, operations);
             window.DataContext = viewModel;
             window.ApplySettings(settings);
 

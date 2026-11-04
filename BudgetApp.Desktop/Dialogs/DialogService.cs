@@ -78,6 +78,17 @@ public sealed class DialogService
     }
 
     /// <summary>
+    /// Ouvre le formulaire de création ou de modification d'une dépense ou d'un revenu. Renvoie <c>true</c> si quelque chose a été enregistré,
+    /// <c>false</c> si l'utilisateur annule ou ferme la fenêtre.
+    /// </summary>
+    public Task<bool> ShowOperationFormAsync(OperationFormViewModel form)
+    {
+        var window = new OperationFormWindow { DataContext = form };
+        form.CloseRequested += result => window.Close(result);
+        return window.ShowDialog<bool>(_owner);
+    }
+
+    /// <summary>
     /// Ouvre la fenêtre de création ou de renommage d'un type de compte. Renvoie <c>true</c> si quelque chose a été enregistré,
     /// <c>false</c> si l'utilisateur annule ou ferme la fenêtre.
     /// </summary>

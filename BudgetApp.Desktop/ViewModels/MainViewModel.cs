@@ -11,13 +11,14 @@ public partial class MainViewModel : ViewModelBase
     private NavigationItemViewModel _selectedItem;
 
     // Constructeur utilisé uniquement par l'aperçu du concepteur Avalonia.
-    public MainViewModel() : this(new AppSettings(), () => { }, null, null)
+    public MainViewModel() : this(new AppSettings(), () => { }, null, null, null)
     {
     }
 
     /// <param name="accounts">Page « Comptes » ; <c>null</c> pour l'aperçu du concepteur, qui ne doit jamais ouvrir la base.</param>
     /// <param name="categories">Page « Catégories » ; <c>null</c> pour l'aperçu du concepteur, comme <paramref name="accounts"/>.</param>
-    public MainViewModel(AppSettings appSettings, Action onSettingsChanged, AccountsViewModel? accounts, CategoriesViewModel? categories)
+    /// <param name="operations">Page « Opérations » ; <c>null</c> pour l'aperçu du concepteur, comme <paramref name="accounts"/>.</param>
+    public MainViewModel(AppSettings appSettings, Action onSettingsChanged, AccountsViewModel? accounts, CategoriesViewModel? categories, OperationsViewModel? operations)
     {
         IsSidebarCollapsed = appSettings.IsSidebarCollapsed;
 
@@ -33,8 +34,10 @@ public partial class MainViewModel : ViewModelBase
         var settings = new NavigationItemViewModel("Paramètres", "settings", settingsPage, Select);
 
         // Navigation plate (cahier des charges §19) : les pages sont directement accessibles, sans groupe.
-        // L'ordre suit celui du §19 pour les pages qui existent : tableau de bord, comptes, catégories, paramètres.
+        // L'ordre suit celui du §19 pour les pages qui existent : tableau de bord, opérations, comptes, catégories, paramètres.
         var items = new List<NavigationItemViewModel> { dashboard };
+        if (operations is not null)
+            items.Add(new NavigationItemViewModel("Opérations", "wallet", operations, Select));
         if (accounts is not null)
             items.Add(new NavigationItemViewModel("Comptes", "bank", accounts, Select));
         if (categories is not null)
@@ -63,6 +66,11 @@ public partial class MainViewModel : ViewModelBase
         _selectedItem.IsSelected = false;
         _selectedItem = item;
         item.IsSelected = true;
+
+        // Une opération créée, modifiée ou supprimée sur une page change les soldes d'une autre : la page qui s'ouvre relit ses données.
+        if (item.Page is IRefreshablePage page)
+            page.Refresh();
+
         CurrentPage = item.Page;
     }
 }

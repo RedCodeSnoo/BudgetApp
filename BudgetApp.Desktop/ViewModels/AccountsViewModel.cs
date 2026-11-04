@@ -19,7 +19,7 @@ namespace BudgetApp.Desktop.ViewModels;
 /// Les soldes sont les soldes réels que <c>Core</c> calcule (solde initial et opérations effectives jusqu'à aujourd'hui) ; une panne de lecture est annoncée sur la page, sans rien modifier.
 /// Elle archive, réactive et supprime les comptes, chaque fois après une fenêtre de confirmation distincte.
 /// </summary>
-public partial class AccountsViewModel : ViewModelBase
+public partial class AccountsViewModel : ViewModelBase, IRefreshablePage
 {
     private readonly AccountRepository _repository;
     private readonly OperationRepository _operations;

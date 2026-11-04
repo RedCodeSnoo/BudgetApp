@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Categories;
 using BudgetApp.Core.Monetary;
@@ -20,21 +20,25 @@ namespace BudgetApp.Desktop.ViewModels;
 /// Page « Opérations » (consultation et filtres, §15) : la liste de toutes les opérations, la plus récente d'abord, et des filtres combinables
 /// (recherche, type, compte, catégorie, dates, montants). Le filtrage lui-même est fait par <see cref="OperationFilter"/> (<c>Core</c>) ;
 /// cette classe lit les saisies, les convertit (dates et montants au format français), signale une saisie invalide sans l'appliquer,
-/// et présente le résultat. Elle ne crée, ne modifie et ne supprime aucune opération. Une panne de lecture est annoncée sur la page.
+/// et présente le résultat. Elle crée, modifie et supprime les dépenses et les revenus (formulaire, confirmation de suppression) ; les virements et
+/// les ajustements n'ont pas encore d'action (sous-étapes 7.6 et 7.7). Une panne de lecture ou d'écriture est annoncée, sans rien modifier.
 /// </summary>
-public partial class OperationsViewModel : ViewModelBase
+public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
 {
     /// <summary>Nombre de lignes affichées à la fois ; « Afficher plus » en ajoute autant (la liste n'est pas virtualisée).</summary>
     public const int PageSize = 200;
-
-    private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
-    private static readonly string[] DateFormats = ["dd/MM/yyyy", "d/M/yyyy"];
 
     private readonly OperationRepository _operations;
     private readonly AccountRepository _accounts;
     private readonly CategoryRepository _categories;
     private readonly TimeProvider _clock;
+    private readonly Func<OperationFormViewModel, Task<bool>> _openForm;
+    private readonly Func<string, string, Task> _showMessage;
+    private readonly Func<string, string, Task<bool>> _confirmDeletion;
 
+    private IReadOnlyList<Account> _accountList = [];
+    private IReadOnlyList<Category> _categoryList = [];
+    private IReadOnlyDictionary<long, AccountState> _accountStates = new Dictionary<long, AccountState>();
     private IReadOnlyList<Operation> _all = [];
     private IReadOnlyList<Operation> _matching = [];
     private IReadOnlyDictionary<long, string> _accountNames = new Dictionary<long, string>();
@@ -43,12 +47,22 @@ public partial class OperationsViewModel : ViewModelBase
     private int _shown = PageSize;
     private bool _ready;
 
-    public OperationsViewModel(OperationRepository operations, AccountRepository accounts, CategoryRepository categories, TimeProvider clock)
+    public OperationsViewModel(
+        OperationRepository operations,
+        AccountRepository accounts,
+        CategoryRepository categories,
+        TimeProvider clock,
+        Func<OperationFormViewModel, Task<bool>> openForm,
+        Func<string, string, Task> showMessage,
+        Func<string, string, Task<bool>> confirmDeletion)
     {
         _operations = operations;
         _accounts = accounts;
         _categories = categories;
         _clock = clock;
+        _openForm = openForm;
+        _showMessage = showMessage;
+        _confirmDeletion = confirmDeletion;
 
         TypeChoices =
         [
@@ -160,6 +174,9 @@ public partial class OperationsViewModel : ViewModelBase
         _ready = false;
         _all = operations;
         _today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
+        _accountList = accounts;
+        _categoryList = categories;
+        _accountStates = accounts.ToDictionary(account => account.Id, account => account.State);
         _accountNames = accounts.ToDictionary(account => account.Id, account => account.Name);
         _categoryNames = categories.ToDictionary(category => category.Id, category => category.Name);
 
@@ -190,6 +207,60 @@ public partial class OperationsViewModel : ViewModelBase
         _ready = true;
         ApplyFilter();
     }
+
+
+    /// <summary>Ouvre le formulaire de création d'une dépense ou d'un revenu ; sans compte actif, un message l'explique.</summary>
+    [RelayCommand]
+    private async Task NewOperationAsync()
+    {
+        if (!_accountList.Any(account => account.State == AccountState.Active))
+        {
+            await _showMessage("Aucun compte actif", OperationMessages.NoActiveAccount);
+            return;
+        }
+
+        var form = OperationFormViewModel.ForCreate(_operations, _accountList, _categoryList, Today, _showMessage);
+        if (await _openForm(form))
+            Refresh();
+    }
+
+    private async Task EditAsync(OperationRowViewModel row)
+    {
+        var form = OperationFormViewModel.ForEdit(_operations, _accountList, _categoryList, row.Operation, Today, _showMessage);
+        if (await _openForm(form))
+            Refresh();
+    }
+
+    /// <summary>Supprime une dépense ou un revenu après confirmation (« Annuler » par défaut). Une panne de stockage est annoncée sans rien modifier.</summary>
+    private async Task DeleteAsync(OperationRowViewModel row)
+    {
+        var message = OperationMessages.DeleteMessage(row.Description, row.DateText, row.AmountText);
+        if (!await _confirmDeletion("Supprimer l'opération", message))
+            return;
+
+        try
+        {
+            var result = _operations.DeleteOperation(row.Operation.Id);
+            switch (result.Status)
+            {
+                case OperationDeleteStatus.NotFound:
+                    await _showMessage("Opération introuvable", OperationMessages.NotFound);
+                    break;
+                case OperationDeleteStatus.AccountArchived:
+                    await _showMessage("Opération non supprimée", OperationMessages.AccountArchived);
+                    break;
+            }
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            await _showMessage("Opération non supprimée", "L'opération n'a pas pu être supprimée. Rien n'a été modifié.");
+            return;
+        }
+
+        Refresh();
+    }
+
+    private DateOnly Today() => DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
 
     [RelayCommand]
     private void ResetFilters()
@@ -278,7 +349,7 @@ public partial class OperationsViewModel : ViewModelBase
     {
         VisibleRows = _matching
             .Take(_shown)
-            .Select(operation => new OperationRowViewModel(operation, _today, _accountNames, _categoryNames))
+            .Select(operation => new OperationRowViewModel(operation, _today, _accountNames, _categoryNames, _accountStates, EditAsync, DeleteAsync))
             .ToList();
 
         var total = _all.Count;
@@ -304,7 +375,7 @@ public partial class OperationsViewModel : ViewModelBase
         if (string.IsNullOrWhiteSpace(text))
             return null;
 
-        if (DateOnly.TryParseExact(text.Trim(), DateFormats, French, DateTimeStyles.None, out var date))
+        if (FrenchDate.TryParse(text, out var date))
             return date;
 
         messages.Add($"{label} : saisissez une date au format jj/mm/aaaa. Ce filtre n'est pas appliqué.");

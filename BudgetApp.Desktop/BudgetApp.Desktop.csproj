@@ -26,6 +26,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Les tests (sous-étape 7.5) voient les types internes de Desktop, par exemple les ViewModels et les messages. -->
+    <InternalsVisibleTo Include="BudgetApp.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\BudgetApp.Core\BudgetApp.Core.csproj" />
     <ProjectReference Include="..\BudgetApp.Infrastructure\BudgetApp.Infrastructure.csproj" />
   </ItemGroup>

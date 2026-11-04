@@ -18,7 +18,7 @@ namespace BudgetApp.Desktop.ViewModels;
 /// une panne de lecture est annoncée sur la page, une panne d'écriture par un message, sans rien modifier.
 /// La désactivation et la réactivation sont immédiates (réversibles) ; la suppression demande une confirmation.
 /// </summary>
-public partial class CategoriesViewModel : ViewModelBase
+public partial class CategoriesViewModel : ViewModelBase, IRefreshablePage
 {
     private readonly CategoryRepository _repository;
     private readonly OperationRepository _operations;

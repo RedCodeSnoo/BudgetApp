@@ -20,8 +20,8 @@ namespace BudgetApp.Desktop.ViewModels;
 /// Page « Opérations » (consultation et filtres, §15) : la liste de toutes les opérations, la plus récente d'abord, et des filtres combinables
 /// (recherche, type, compte, catégorie, dates, montants). Le filtrage lui-même est fait par <see cref="OperationFilter"/> (<c>Core</c>) ;
 /// cette classe lit les saisies, les convertit (dates et montants au format français), signale une saisie invalide sans l'appliquer,
-/// et présente le résultat. Elle crée, modifie et supprime les dépenses et les revenus (formulaire, confirmation de suppression) ; les virements et
-/// les ajustements n'ont pas encore d'action (sous-étapes 7.6 et 7.7). Une panne de lecture ou d'écriture est annoncée, sans rien modifier.
+/// et présente le résultat. Elle crée, modifie et supprime les dépenses, les revenus et les virements (formulaire, confirmation de suppression) ;
+/// les ajustements n'ont pas encore d'action (sous-étape 7.7). Une panne de lecture ou d'écriture est annoncée, sans rien modifier.
 /// </summary>
 public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
 {
@@ -234,8 +234,11 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
     /// <summary>Supprime une dépense ou un revenu après confirmation (« Annuler » par défaut). Une panne de stockage est annoncée sans rien modifier.</summary>
     private async Task DeleteAsync(OperationRowViewModel row)
     {
-        var message = OperationMessages.DeleteMessage(row.Description, row.DateText, row.AmountText);
-        if (!await _confirmDeletion("Supprimer l'opération", message))
+        var isTransfer = row.Operation.Type == OperationType.Transfer;
+        var message = isTransfer
+            ? OperationMessages.DeleteTransferMessage(row.Description, row.DateText, row.AmountText, row.Detail)
+            : OperationMessages.DeleteMessage(row.Description, row.DateText, row.AmountText);
+        if (!await _confirmDeletion(isTransfer ? "Supprimer le virement" : "Supprimer l'opération", message))
             return;
 
         try

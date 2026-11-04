@@ -104,7 +104,8 @@ public sealed class OperationRepository
 
     /// <summary>
     /// Modifie une opération : tous ses champs sauf l'identifiant et la date de création ; la date de modification devient <paramref name="today"/>.
-    /// Refusée si l'opération concerne un compte archivé, si son virement a perdu l'un de ses comptes, ou si le changement de type est interdit.
+    /// Refusée si l'opération concerne un compte archivé, si son virement a perdu l'un de ses comptes (voir <see cref="UpdateKeptTransfer"/>),
+    /// ou si le changement de type est interdit.
     /// </summary>
     public OperationSaveResult UpdateOperation(long id, OperationInput input, DateOnly today)
     {
@@ -165,6 +166,53 @@ public sealed class OperationRepository
                 Note = valid.Note,
                 ObservedBalance = valid.ObservedBalance,
                 Reason = valid.Reason,
+                ModifiedOn = today,
+            });
+        });
+    }
+
+    /// <summary>
+    /// Modifie un virement conservé après la suppression de l'un de ses comptes (décision de la version 2.10) : seules la date, le montant,
+    /// la description et la note changent ; les comptes et la mention « compte supprimé » restent tels quels. Refusée si l'opération n'est pas
+    /// un tel virement, ou si son compte restant est archivé. La date de modification devient <paramref name="today"/>.
+    /// </summary>
+    public OperationSaveResult UpdateKeptTransfer(long id, KeptTransferInput input, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        return _database.InTransaction((connection, transaction) =>
+        {
+            var current = OperationRows.ReadOperations(connection, transaction, "WHERE id = $id", ("$id", id)).FirstOrDefault();
+            if (current is null)
+                return OperationSaveResult.Failed(OperationSaveStatus.NotFound);
+
+            if (current.Type != OperationType.Transfer || current.DeletedMark == DeletedAccountMark.None)
+                return OperationSaveResult.Failed(OperationSaveStatus.NotAKeptTransfer);
+
+            if (OperationLock.IsLockedByArchivedAccount(current, OperationRows.ReadAccountStates(connection, transaction)))
+                return OperationSaveResult.Failed(OperationSaveStatus.AccountArchived);
+
+            var validation = KeptTransferValidator.Validate(input);
+            if (!validation.IsValid)
+                return OperationSaveResult.Invalid(validation.Errors);
+            var valid = validation.Valid!;
+
+            connection.Run(
+                transaction,
+                "UPDATE operations SET operation_date = $date, description = $description, amount_cents = $amount, note = $note, modified_on = $modified WHERE id = $id;",
+                ("$date", AccountRows.FormatDate(valid.Date)),
+                ("$description", valid.Description),
+                ("$amount", valid.Amount.Cents),
+                ("$note", valid.Note),
+                ("$modified", AccountRows.FormatDate(today)),
+                ("$id", id));
+
+            return OperationSaveResult.Saved(current with
+            {
+                Date = valid.Date,
+                Description = valid.Description!,
+                Amount = valid.Amount,
+                Note = valid.Note,
                 ModifiedOn = today,
             });
         });

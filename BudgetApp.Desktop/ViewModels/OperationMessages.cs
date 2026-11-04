@@ -10,6 +10,8 @@ internal static class OperationMessages
     public const string AccountArchived = "Ce compte est archivé : aucune opération ne peut l'utiliser.";
     public const string NotFound = "Cette opération n'existe plus. La liste a été actualisée.";
     public const string NoActiveAccount = "Créez d'abord un compte actif (page Comptes) : une opération doit concerner un compte.";
+    public const string DestinationRequired = "Choisissez le compte destinataire.";
+    public const string TransferNeedsTwoAccounts = "Un virement demande deux comptes actifs : créez-en un second pour l'utiliser.";
     public const string PlannedNotice = "Date future : l'opération sera prévue et ne comptera dans les soldes qu'à partir de cette date.";
 
     public static string ForDescription(OperationError error) => error switch
@@ -36,6 +38,22 @@ internal static class OperationMessages
         _ => "Le compte n'est pas valide.",
     };
 
+    public static string ForDestination(OperationError error) => error switch
+    {
+        OperationError.DestinationRequired => DestinationRequired,
+        OperationError.SameAccount => "Le compte source et le compte destinataire doivent être différents.",
+        OperationError.DestinationMissing => "Ce compte n'existe plus. Choisissez-en un autre.",
+        OperationError.DestinationArchived => AccountArchived,
+        _ => "Le compte destinataire n'est pas valide.",
+    };
+
+    public static string KeptTransferNotice(DeletedAccountMark mark) => mark == DeletedAccountMark.SourceDeleted
+        ? "Le compte d'origine de ce virement a été supprimé. Vous pouvez corriger la date, le montant, la description et la note ; les comptes ne changent pas."
+        : "Le compte destinataire de ce virement a été supprimé. Vous pouvez corriger la date, le montant, la description et la note ; les comptes ne changent pas.";
+
+    public static string CategoryRemovedForTransfer(string categoryName) =>
+        $"La catégorie « {categoryName} » a été retirée : un virement n'a pas de catégorie.";
+
     public static string ForCategory(OperationError error) => error switch
     {
         OperationError.CategoryMissing => "Cette catégorie n'existe plus. Choisissez-en une autre ou aucune.",
@@ -54,4 +72,7 @@ internal static class OperationMessages
 
     public static string DeleteMessage(string description, string dateText, string amountText) =>
         $"L'opération « {description} » du {dateText} ({amountText}) sera supprimée définitivement et les soldes seront recalculés.";
+
+    public static string DeleteTransferMessage(string description, string dateText, string amountText, string accountsText) =>
+        $"Le virement « {description} » du {dateText} ({accountsText}, {amountText}) sera supprimé définitivement. Les soldes des comptes concernés seront recalculés.";
 }

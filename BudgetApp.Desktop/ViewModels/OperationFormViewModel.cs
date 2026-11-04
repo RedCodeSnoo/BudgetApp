@@ -15,10 +15,12 @@ using Microsoft.Data.Sqlite;
 namespace BudgetApp.Desktop.ViewModels;
 
 /// <summary>
-/// Formulaire de création ou de modification d'une dépense ou d'un revenu : type, date, montant, description, compte, catégorie et note.
-/// Il lit les saisies, les convertit (date et montant au format français), appelle les règles de <c>Core</c> et le dépôt, puis affiche
-/// les refus en français sous le champ concerné. Aucune règle n'est écrite ici. Un refus n'écrit rien ; une panne de stockage est annoncée
-/// et ne modifie rien. Le passage entre dépense et revenu retire une catégorie devenue incompatible, avec un message avant l'enregistrement.
+/// Formulaire de création ou de modification d'une dépense, d'un revenu ou d'un virement : type, date, montant, description, compte (source et
+/// destinataire pour un virement), catégorie (sauf virement) et note. Il lit les saisies, les convertit (date et montant au format français),
+/// appelle les règles de <c>Core</c> et le dépôt, puis affiche les refus en français sous le champ concerné. Aucune règle n'est écrite ici.
+/// Un refus n'écrit rien ; une panne de stockage est annoncée et ne modifie rien. Le passage entre dépense et revenu retire une catégorie devenue
+/// incompatible, avec un message avant l'enregistrement. Pour un virement conservé après la suppression d'un compte, seuls la date, le montant,
+/// la description et la note se modifient (version 2.10) ; les comptes sont affichés sans pouvoir être changés.
 /// </summary>
 public partial class OperationFormViewModel : ViewModelBase
 {
@@ -47,11 +49,24 @@ public partial class OperationFormViewModel : ViewModelBase
             .Where(account => account.State == AccountState.Active)
             .Select(account => FilterChoiceViewModel.ForId(account.Name, account.Id))
             .ToList();
-        TypeOptions =
-        [
-            new OperationTypeOptionViewModel(OperationType.Expense, "Dépense", SelectType),
-            new OperationTypeOptionViewModel(OperationType.Income, "Revenu", SelectType),
-        ];
+
+        var options = new List<OperationTypeOptionViewModel>();
+        if (editing is null)
+        {
+            options.Add(new OperationTypeOptionViewModel(OperationType.Expense, "Dépense", SelectType));
+            options.Add(new OperationTypeOptionViewModel(OperationType.Income, "Revenu", SelectType));
+            if (AccountChoices.Count >= 2)
+                options.Add(new OperationTypeOptionViewModel(OperationType.Transfer, "Virement", SelectType));
+            else
+                TransferHint = OperationMessages.TransferNeedsTwoAccounts;
+        }
+        else if (editing.Type is OperationType.Expense or OperationType.Income)
+        {
+            options.Add(new OperationTypeOptionViewModel(OperationType.Expense, "Dépense", SelectType));
+            options.Add(new OperationTypeOptionViewModel(OperationType.Income, "Revenu", SelectType));
+        }
+
+        TypeOptions = options;
 
         if (editing is null)
         {
@@ -59,16 +74,24 @@ public partial class OperationFormViewModel : ViewModelBase
             _type = OperationType.Expense;
             DateText = FrenchDate.Format(today());
             SelectedAccount = AccountChoices.FirstOrDefault();
+            SelectedDestination = AccountChoices.Count > 1 ? AccountChoices[1] : null;
         }
         else
         {
-            Title = "Modifier l'opération";
             _type = editing.Type;
+            IsKept = editing.Type == OperationType.Transfer && editing.DeletedMark != DeletedAccountMark.None;
+            Title = editing.Type == OperationType.Transfer ? "Modifier le virement" : "Modifier l'opération";
             DateText = FrenchDate.Format(editing.Date);
             AmountText = MoneyFormatter.Format(editing.Amount);
             Description = editing.Description;
             Note = editing.Note ?? string.Empty;
             SelectedAccount = AccountChoices.FirstOrDefault(choice => choice.Id == editing.AccountId);
+            SelectedDestination = AccountChoices.FirstOrDefault(choice => choice.Id == editing.DestinationAccountId);
+            if (IsKept)
+            {
+                KeptNotice = OperationMessages.KeptTransferNotice(editing.DeletedMark);
+                KeptAccountsText = BuildKeptAccountsText(editing, accounts);
+            }
         }
 
         foreach (var option in TypeOptions)
@@ -90,7 +113,7 @@ public partial class OperationFormViewModel : ViewModelBase
         Func<string, string, Task> showMessage) =>
         new(repository, accounts, categories, null, today, showMessage);
 
-    /// <exception cref="ArgumentException">L'opération n'est ni une dépense ni un revenu : le formulaire ne les modifie pas.</exception>
+    /// <exception cref="ArgumentException">L'opération est un ajustement : ce formulaire ne le modifie pas (sous-étape 7.7).</exception>
     public static OperationFormViewModel ForEdit(
         OperationRepository repository,
         IReadOnlyList<Account> accounts,
@@ -100,8 +123,8 @@ public partial class OperationFormViewModel : ViewModelBase
         Func<string, string, Task> showMessage)
     {
         ArgumentNullException.ThrowIfNull(operation);
-        if (operation.Type is not (OperationType.Expense or OperationType.Income))
-            throw new ArgumentException("Ce formulaire ne modifie que les dépenses et les revenus.", nameof(operation));
+        if (operation.Type is not (OperationType.Expense or OperationType.Income or OperationType.Transfer))
+            throw new ArgumentException("Ce formulaire ne modifie pas les ajustements.", nameof(operation));
         return new(repository, accounts, categories, operation, today, showMessage);
     }
 
@@ -111,11 +134,41 @@ public partial class OperationFormViewModel : ViewModelBase
 
     public IReadOnlyList<FilterChoiceViewModel> AccountChoices { get; }
 
+    /// <summary>Virement conservé après la suppression d'un compte : seuls la date, le montant, la description et la note sont modifiables.</summary>
+    public bool IsKept { get; }
+
+    /// <summary>Explique pourquoi les comptes d'un virement conservé ne se modifient pas.</summary>
+    public string KeptNotice { get; } = string.Empty;
+
+    /// <summary>Les comptes d'un virement conservé, en lecture seule (« Compte d'origine supprimé → Livret A »).</summary>
+    public string KeptAccountsText { get; } = string.Empty;
+
+    /// <summary>Indique, à la création, qu'un virement demande deux comptes actifs ; vide sinon.</summary>
+    public string TransferHint { get; } = string.Empty;
+
+    public bool HasTransferHint => TransferHint.Length > 0;
+
+    /// <summary>Les boutons de type sont proposés (création, dépense ou revenu) ; ils sont absents pour un virement modifié.</summary>
+    public bool ShowTypeChoice => TypeOptions.Count > 0;
+
+    public bool IsTransfer => _type == OperationType.Transfer;
+
+    public bool ShowCategory => !IsTransfer;
+
+    public bool ShowDestination => IsTransfer && !IsKept;
+
+    public bool ShowAccounts => !IsKept;
+
+    public string AccountLabel => IsTransfer ? "Compte source" : "Compte";
+
     [ObservableProperty]
     public partial IReadOnlyList<FilterChoiceViewModel> CategoryChoices { get; set; }
 
     [ObservableProperty]
     public partial FilterChoiceViewModel? SelectedAccount { get; set; }
+
+    [ObservableProperty]
+    public partial FilterChoiceViewModel? SelectedDestination { get; set; }
 
     [ObservableProperty]
     public partial FilterChoiceViewModel? SelectedCategory { get; set; }
@@ -149,6 +202,10 @@ public partial class OperationFormViewModel : ViewModelBase
     public partial string AccountError { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDestinationError))]
+    public partial string DestinationError { get; set; } = string.Empty;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasCategoryError))]
     public partial string CategoryError { get; set; } = string.Empty;
 
@@ -177,6 +234,8 @@ public partial class OperationFormViewModel : ViewModelBase
     public bool HasDescriptionError => DescriptionError.Length > 0;
 
     public bool HasAccountError => AccountError.Length > 0;
+
+    public bool HasDestinationError => DestinationError.Length > 0;
 
     public bool HasCategoryError => CategoryError.Length > 0;
 
@@ -212,25 +271,53 @@ public partial class OperationFormViewModel : ViewModelBase
             invalid = true;
         }
 
-        if (SelectedAccount?.Id is not { } accountId)
+        long accountId = 0;
+        long? destinationId = null;
+        if (!IsKept)
         {
-            AccountError = OperationMessages.AccountRequired;
-            invalid = true;
-            accountId = 0;
+            if (SelectedAccount?.Id is { } source)
+            {
+                accountId = source;
+            }
+            else
+            {
+                AccountError = OperationMessages.AccountRequired;
+                invalid = true;
+            }
+
+            if (IsTransfer)
+            {
+                if (SelectedDestination?.Id is { } destination)
+                {
+                    destinationId = destination;
+                }
+                else
+                {
+                    DestinationError = OperationMessages.DestinationRequired;
+                    invalid = true;
+                }
+            }
         }
 
         if (invalid)
             return;
 
-        var input = new OperationInput(_type, date, Description, amount.Value, accountId, null, SelectedCategory?.Id, Note, null, null);
         var today = _today();
-
         OperationSaveResult result;
         try
         {
-            result = _editing is null
-                ? _repository.CreateOperation(input, today)
-                : _repository.UpdateOperation(_editing.Id, input, today);
+            if (IsKept)
+            {
+                result = _repository.UpdateKeptTransfer(_editing!.Id, new KeptTransferInput(date, Description, amount.Value, Note), today);
+            }
+            else
+            {
+                var categoryId = IsTransfer ? null : SelectedCategory?.Id;
+                var input = new OperationInput(_type, date, Description, amount.Value, accountId, destinationId, categoryId, Note, null, null);
+                result = _editing is null
+                    ? _repository.CreateOperation(input, today)
+                    : _repository.UpdateOperation(_editing.Id, input, today);
+            }
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -251,10 +338,13 @@ public partial class OperationFormViewModel : ViewModelBase
                 CloseRequested?.Invoke(true);
                 break;
             case OperationSaveStatus.AccountArchived:
-                AccountError = OperationMessages.AccountArchived;
+                if (IsKept)
+                    GeneralError = OperationMessages.AccountArchived;
+                else
+                    AccountError = OperationMessages.AccountArchived;
                 break;
             default:
-                // Changement de type vers un virement ou un ajustement, ou virement dont un compte est supprimé : impossible depuis ce formulaire.
+                // Changement de type interdit ou virement dans un état inattendu : impossible depuis ce formulaire, mais jamais silencieux.
                 GeneralError = "Cette opération ne peut pas être enregistrée.";
                 break;
         }
@@ -268,18 +358,34 @@ public partial class OperationFormViewModel : ViewModelBase
             return;
 
         var selected = SelectedCategory?.Id is { } id ? _categories.FirstOrDefault(category => category.Id == id) : null;
-        var outcome = TypeChangeRule.Evaluate(previous, next, selected is not null);
+        var notice = string.Empty;
+        if (selected is not null)
+        {
+            if (next == OperationType.Transfer)
+            {
+                // Un virement n'a jamais de catégorie (point 25 du §28) : elle est retirée, avec un message avant l'enregistrement.
+                notice = OperationMessages.CategoryRemovedForTransfer(selected.Name);
+            }
+            else if (previous != OperationType.Transfer
+                && TypeChangeRule.Evaluate(previous, next, hasCategory: true) == TypeChangeOutcome.AllowedClearingCategory)
+            {
+                notice = OperationMessages.CategoryRemoved(selected.Name, option.Label);
+            }
+        }
 
         _type = next;
         foreach (var type in TypeOptions)
             type.IsSelected = ReferenceEquals(type, option);
+        OnPropertyChanged(nameof(IsTransfer));
+        OnPropertyChanged(nameof(ShowCategory));
+        OnPropertyChanged(nameof(ShowDestination));
+        OnPropertyChanged(nameof(AccountLabel));
 
         CategoryChoices = BuildCategoryChoices();
         SelectedCategory = CategoryChoices[0];
         CategoryError = string.Empty;
-        CategoryNotice = outcome == TypeChangeOutcome.AllowedClearingCategory && selected is not null
-            ? OperationMessages.CategoryRemoved(selected.Name, option.Label)
-            : string.Empty;
+        DestinationError = string.Empty;
+        CategoryNotice = notice;
     }
 
     private IReadOnlyList<FilterChoiceViewModel> BuildCategoryChoices() =>
@@ -288,6 +394,15 @@ public partial class OperationFormViewModel : ViewModelBase
                 .Select(category => FilterChoiceViewModel.ForId(
                     category.State == CategoryState.Inactive ? category.Name + " (inactive)" : category.Name, category.Id)))
             .ToList();
+
+    private static string BuildKeptAccountsText(Operation operation, IReadOnlyList<Account> accounts)
+    {
+        string Name(long? id) => id is { } value ? accounts.FirstOrDefault(account => account.Id == value)?.Name ?? "Compte inconnu" : string.Empty;
+
+        var source = operation.DeletedMark == DeletedAccountMark.SourceDeleted ? "Compte d'origine supprimé" : Name(operation.AccountId);
+        var destination = operation.DeletedMark == DeletedAccountMark.DestinationDeleted ? "Compte destinataire supprimé" : Name(operation.DestinationAccountId);
+        return $"{source} → {destination}";
+    }
 
     private void UpdatePlannedNotice() =>
         PlannedNotice = FrenchDate.TryParse(DateText, out var date) && OperationStatus.StateOn(date, _today()) == OperationState.Planned
@@ -300,6 +415,7 @@ public partial class OperationFormViewModel : ViewModelBase
         AmountError = string.Empty;
         DescriptionError = string.Empty;
         AccountError = string.Empty;
+        DestinationError = string.Empty;
         CategoryError = string.Empty;
         NoteError = string.Empty;
         GeneralError = string.Empty;
@@ -328,6 +444,12 @@ public partial class OperationFormViewModel : ViewModelBase
                 case OperationError.AccountMissing:
                 case OperationError.AccountArchived:
                     AccountError = OperationMessages.ForAccount(error);
+                    break;
+                case OperationError.DestinationRequired:
+                case OperationError.DestinationMissing:
+                case OperationError.DestinationArchived:
+                case OperationError.SameAccount:
+                    DestinationError = OperationMessages.ForDestination(error);
                     break;
                 case OperationError.CategoryMissing:
                 case OperationError.CategoryKindMismatch:

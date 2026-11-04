@@ -20,12 +20,18 @@
         </DataTemplate>
     </Window.Resources>
 
-    <!-- Formulaire modal de création ou de modification d'une dépense ou d'un revenu. Entrée = Enregistrer, Échap = Annuler. -->
+    <!-- Formulaire modal de création ou de modification d'une dépense, d'un revenu ou d'un virement. Entrée = Enregistrer, Échap = Annuler. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="28" Spacing="16">
             <TextBlock Classes="page-title" Text="{Binding Title}" />
 
-            <StackPanel Spacing="8">
+            <!-- Virement conservé après la suppression d'un compte : les comptes s'affichent sans pouvoir être changés. -->
+            <Border IsVisible="{Binding IsKept}" Padding="10,8" CornerRadius="8" Background="{DynamicResource WarningBackgroundBrush}">
+                <TextBlock Text="{Binding KeptNotice}" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeCaption}"
+                           Foreground="{DynamicResource WarningTextBrush}" />
+            </Border>
+
+            <StackPanel Spacing="8" IsVisible="{Binding ShowTypeChoice}">
                 <TextBlock Text="Type" FontWeight="SemiBold" />
                 <ItemsControl ItemsSource="{Binding TypeOptions}">
                     <ItemsControl.ItemsPanel>
@@ -36,7 +42,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:OperationTypeOptionViewModel">
                             <Button Classes="plain" Command="{Binding SelectCommand}" AutomationProperties.Name="{Binding Label}">
-                                <Border Classes="choice" Classes.selected="{Binding IsSelected}" MinWidth="120">
+                                <Border Classes="choice" Classes.selected="{Binding IsSelected}" MinWidth="110">
                                     <TextBlock Text="{Binding Label}" Margin="12,0"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
@@ -44,6 +50,8 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <TextBlock Text="{Binding TransferHint}" IsVisible="{Binding HasTransferHint}" TextWrapping="Wrap" Classes="secondary"
+                           FontSize="{DynamicResource FontSizeCaption}" />
             </StackPanel>
 
             <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
@@ -75,21 +83,35 @@
                            Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
             </StackPanel>
 
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+            <!-- Virement conservé : comptes en lecture seule. -->
+            <StackPanel Spacing="6" IsVisible="{Binding IsKept}">
+                <TextBlock Text="Comptes" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding KeptAccountsText}" TextWrapping="Wrap" AutomationProperties.Name="Comptes du virement" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsVisible="{Binding ShowAccounts}">
                 <StackPanel Spacing="6">
-                    <TextBlock Text="Compte" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding AccountLabel}" FontWeight="SemiBold" />
                     <ComboBox ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}"
                               ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch"
                               AutomationProperties.Name="Compte" />
                     <TextBlock Text="{Binding AccountError}" IsVisible="{Binding HasAccountError}" TextWrapping="Wrap"
                                Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
                 </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="6">
+                <StackPanel Grid.Column="1" Spacing="6" IsVisible="{Binding ShowCategory}">
                     <TextBlock Text="Catégorie (facultative)" FontWeight="SemiBold" />
                     <ComboBox ItemsSource="{Binding CategoryChoices}" SelectedItem="{Binding SelectedCategory}"
                               ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch"
                               AutomationProperties.Name="Catégorie" />
                     <TextBlock Text="{Binding CategoryError}" IsVisible="{Binding HasCategoryError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6" IsVisible="{Binding ShowDestination}">
+                    <TextBlock Text="Compte destinataire" FontWeight="SemiBold" />
+                    <ComboBox ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedDestination}"
+                              ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Compte destinataire" />
+                    <TextBlock Text="{Binding DestinationError}" IsVisible="{Binding HasDestinationError}" TextWrapping="Wrap"
                                Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
                 </StackPanel>
             </Grid>

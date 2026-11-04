@@ -20,10 +20,13 @@ public enum OperationSaveStatus
     TypeChangeRefused,
 
     /// <summary>
-    /// Le virement a perdu l'un de ses deux comptes (suppression d'un compte) : il est conservé tel quel, avec sa mention, et n'est plus modifiable.
-    /// La modification d'un tel virement n'est pas décidée par le cahier des charges : refus provisoire.
+    /// Le virement a perdu l'un de ses deux comptes (suppression d'un compte) : <c>UpdateOperation</c> le refuse, car ses comptes ne peuvent pas changer.
+    /// Sa date, son montant, sa description et sa note se modifient avec <c>UpdateKeptTransfer</c> (décision de la version 2.10).
     /// </summary>
     CounterpartAccountDeleted,
+
+    /// <summary>L'opération n'est pas un virement conservé (un compte supprimé) : <c>UpdateKeptTransfer</c> ne s'applique pas ; rien n'est écrit.</summary>
+    NotAKeptTransfer,
 }
 
 /// <summary>Résultat de la création ou de la modification d'une opération.</summary>

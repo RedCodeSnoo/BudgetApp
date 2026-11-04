@@ -32,7 +32,7 @@ public sealed partial class OperationRowViewModel : ViewModelBase
         _delete = delete;
         DateText = FrenchDate.Format(operation.Date);
         IsLocked = OperationLock.IsLockedByArchivedAccount(operation, accountStates);
-        CanAct = !IsLocked && operation.Type is OperationType.Expense or OperationType.Income;
+        CanAct = !IsLocked && operation.Type is OperationType.Expense or OperationType.Income or OperationType.Transfer;
         IsPlanned = OperationStatus.StateOn(operation.Date, today) == OperationState.Planned;
         Detail = BuildDetail(operation, accountNames, categoryNames);
         (AmountText, IsIncome, IsExpense) = BuildAmount(operation);
@@ -71,7 +71,7 @@ public sealed partial class OperationRowViewModel : ViewModelBase
     /// <summary>Un compte de l'opération est archivé : elle n'est ni modifiable ni supprimable tant qu'il l'est (§7.4).</summary>
     public bool IsLocked { get; }
 
-    /// <summary>Les boutons « Modifier » et « Supprimer » sont proposés : dépense ou revenu d'un compte actif (les virements et ajustements viennent aux sous-étapes 7.6 et 7.7).</summary>
+    /// <summary>Les boutons « Modifier » et « Supprimer » sont proposés : dépense, revenu ou virement dont les comptes sont actifs (les ajustements viennent à la sous-étape 7.7).</summary>
     public bool CanAct { get; }
 
     public string EditLabel => "Modifier l'opération " + Operation.Description;

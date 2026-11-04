@@ -112,10 +112,19 @@ public class OperationRowViewModelTests
     }
 
     [Fact]
-    public void Les_virements_et_ajustements_ne_proposent_encore_aucune_action()
+    public void Les_virements_proposent_des_actions_et_les_ajustements_encore_aucune()
     {
-        Assert.False(Row(Transfer(1, 1, 2)).CanAct);
+        Assert.True(Row(Transfer(1, 1, 2)).CanAct);
         Assert.False(Row(Operation(2, OperationType.Adjustment, -100)).CanAct);
+    }
+
+    [Fact]
+    public void Un_virement_conserve_dont_le_compte_restant_est_actif_propose_des_actions()
+    {
+        var kept = Operation(1, OperationType.Transfer, accountId: 1, destinationAccountId: null, mark: DeletedAccountMark.DestinationDeleted);
+
+        Assert.True(Row(kept).CanAct);
+        Assert.False(Row(kept).IsLocked);
     }
 
     [Fact]

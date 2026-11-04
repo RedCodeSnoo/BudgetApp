@@ -441,14 +441,13 @@ public class OperationFormViewModelTests
     }
 
     [Fact]
-    public void Le_formulaire_refuse_de_modifier_un_virement_ou_un_ajustement()
+    public void Le_formulaire_refuse_de_modifier_un_ajustement()
     {
         using var db = new OperationsDatabase();
-        var first = db.NewAccount("Courant");
-        var second = db.NewAccount("Livret");
-        var transfer = db.SaveTransfer(first.Id, second.Id);
+        var account = db.NewAccount("Courant");
+        var adjustment = db.SaveAdjustment(account.Id);
 
-        Assert.Throws<ArgumentException>(() => Edit(db, new DialogLog(), transfer));
+        Assert.Throws<ArgumentException>(() => Edit(db, new DialogLog(), adjustment));
         Assert.Throws<ArgumentNullException>(() => Edit(db, new DialogLog(), null!));
     }
 

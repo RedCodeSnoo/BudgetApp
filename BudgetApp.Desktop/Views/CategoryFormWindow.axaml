@@ -1,0 +1,114 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        xmlns:controls="using:BudgetApp.Desktop.Controls"
+        x:Class="BudgetApp.Desktop.Views.CategoryFormWindow"
+        x:DataType="vm:CategoryFormViewModel"
+        Title="{Binding Title}"
+        Width="580"
+        SizeToContent="Height"
+        MaxHeight="780"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        FontSize="{DynamicResource FontSizeBody}"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+
+    <!-- Formulaire modal de création ou de modification d'une catégorie. Entrée = Enregistrer, Échap = Annuler. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="28" Spacing="18">
+            <TextBlock Classes="page-title" Text="{Binding Title}" />
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="Nom" FontWeight="SemiBold" />
+                <TextBox x:Name="NameBox" Text="{Binding Name}" AutomationProperties.Name="Nom de la catégorie" />
+                <TextBlock Text="{Binding NameError}" IsVisible="{Binding HasNameError}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Type" FontWeight="SemiBold" />
+                <ItemsControl ItemsSource="{Binding Kinds}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="10" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:KindOptionViewModel">
+                            <Button Classes="plain" Command="{Binding SelectCommand}" AutomationProperties.Name="{Binding Label}">
+                                <Border Classes="choice" Classes.selected="{Binding IsSelected}" MinWidth="120">
+                                    <TextBlock Text="{Binding Label}" Margin="12,0"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                           Text="{Binding KindHelp}" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Couleur (facultative)" FontWeight="SemiBold" />
+                <ItemsControl ItemsSource="{Binding Colors}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CategoryColorOptionViewModel">
+                            <Button Classes="plain" Command="{Binding SelectCommand}"
+                                    ToolTip.Tip="{Binding Label}" AutomationProperties.Name="{Binding Label}">
+                                <Grid>
+                                    <Border Classes="swatch" Classes.selected="{Binding IsSelected}" IsVisible="{Binding HasColor}">
+                                        <controls:AccountAvatar ColorKey="{Binding ColorKey}" IsSolid="True" Width="32" Height="32" />
+                                    </Border>
+                                    <Border Classes="choice" Classes.selected="{Binding IsSelected}" IsVisible="{Binding HasNoColor}">
+                                        <TextBlock Text="Aucune" Margin="8,0" FontSize="{DynamicResource FontSizeCaption}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Icône (facultative)" FontWeight="SemiBold" />
+                <ItemsControl ItemsSource="{Binding Icons}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:IconOptionViewModel">
+                            <Button Classes="plain" Command="{Binding SelectCommand}"
+                                    ToolTip.Tip="{Binding Label}" AutomationProperties.Name="{Binding Label}">
+                                <Border Classes="choice" Classes.selected="{Binding IsSelected}">
+                                    <Grid>
+                                        <controls:Icon Kind="{Binding IconKey}" IsVisible="{Binding HasIcon}"
+                                                       Width="22" Height="22"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <TextBlock Text="Aucune" IsVisible="{Binding HasNoIcon}" Margin="8,0"
+                                                   FontSize="{DynamicResource FontSizeCaption}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                <Button Content="Annuler" Command="{Binding CancelCommand}" IsCancel="True" />
+                <Button Content="Enregistrer" Command="{Binding SaveCommand}" IsDefault="True" Classes="accent" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

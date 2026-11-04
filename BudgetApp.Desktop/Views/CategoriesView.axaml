@@ -1,0 +1,95 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             x:Class="BudgetApp.Desktop.Views.CategoriesView"
+             x:DataType="vm:CategoriesViewModel">
+    <UserControl.Resources>
+        <!-- Une ligne de la liste : pastille, nom et étiquette « Inactive », boutons modifier, désactiver ou réactiver, supprimer. -->
+        <DataTemplate x:Key="CategoryRowTemplate" x:DataType="vm:CategoryRowViewModel">
+            <Border Padding="0,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}"
+                    Opacity="{Binding RowOpacity}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                    <controls:AccountAvatar ColorKey="{Binding AvatarColorKey}" IconKind="{Binding AvatarIcon}"
+                                            VerticalAlignment="Center" />
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                        <Border IsVisible="{Binding IsInactive}" Padding="8,1" CornerRadius="10"
+                                Background="{DynamicResource NavHoverBrush}"
+                                BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1">
+                            <TextBlock Text="Inactive" FontSize="{DynamicResource FontSizeCaption}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                        <Button Classes="icon-action" Command="{Binding EditCommand}"
+                                ToolTip.Tip="Modifier" AutomationProperties.Name="{Binding EditLabel}">
+                            <controls:Icon Kind="pencil" />
+                        </Button>
+                        <Button Classes="icon-action" Command="{Binding ToggleActiveCommand}"
+                                ToolTip.Tip="{Binding ToggleTip}" AutomationProperties.Name="{Binding ToggleLabel}">
+                            <controls:Icon Kind="{Binding ToggleIcon}" />
+                        </Button>
+                        <Button Classes="icon-action" Command="{Binding DeleteCommand}"
+                                ToolTip.Tip="Supprimer" AutomationProperties.Name="{Binding DeleteLabel}">
+                            <controls:Icon Kind="trash" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <StackPanel Spacing="24">
+        <Grid ColumnDefinitions="*,Auto">
+            <controls:PageHeader Title="Catégories" Subtitle="Classez vos dépenses et vos revenus" />
+            <Button Grid.Column="1" Classes="accent" VerticalAlignment="Top"
+                    Command="{Binding NewCategoryCommand}" IsVisible="{Binding HasCategories}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:Icon Kind="plus" Width="18" Height="18" />
+                    <TextBlock Text="Nouvelle catégorie" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <Border Classes="card" IsVisible="{Binding HasLoadError}">
+            <controls:AlertBadge Level="Danger" Text="{Binding LoadError}" />
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding IsEmpty}">
+            <StackPanel>
+                <controls:EmptyState Kind="category"
+                                     Title="Aucune catégorie pour l'instant"
+                                     Message="Créez vos catégories pour classer vos dépenses et vos revenus : courses, loyer, salaire… Elles sont facultatives sur une opération." />
+                <Button Classes="accent" HorizontalAlignment="Center" Margin="0,0,0,16"
+                        Command="{Binding NewCategoryCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:Icon Kind="plus" Width="18" Height="18" />
+                        <TextBlock Text="Créer une catégorie" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding HasCategories}" Padding="0,0,0,8">
+            <StackPanel>
+                <!-- Deux onglets : un seul type de catégories est affiché à la fois. -->
+                <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}" Padding="12,0">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Classes="tab" Classes.selected="{Binding IsExpenseTab}" Command="{Binding ShowExpensesCommand}"
+                                Content="{Binding ExpenseTabLabel}" AutomationProperties.Name="Catégories de dépense" />
+                        <Button Classes="tab" Classes.selected="{Binding IsIncomeTab}" Command="{Binding ShowIncomeCommand}"
+                                Content="{Binding IncomeTabLabel}" AutomationProperties.Name="Catégories de revenu" />
+                    </StackPanel>
+                </Border>
+                <StackPanel Margin="20,12,20,0">
+                    <TextBlock Classes="secondary" Margin="0,8,0,4" IsVisible="{Binding HasNoVisibleRows}"
+                               Text="{Binding EmptyTabMessage}" />
+                    <ItemsControl ItemsSource="{Binding VisibleRows}" ItemTemplate="{StaticResource CategoryRowTemplate}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

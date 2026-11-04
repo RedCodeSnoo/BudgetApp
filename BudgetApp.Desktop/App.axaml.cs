@@ -10,6 +10,7 @@ using BudgetApp.Desktop.Startup;
 using BudgetApp.Desktop.ViewModels;
 using BudgetApp.Desktop.Views;
 using BudgetApp.Infrastructure.Accounts;
+using BudgetApp.Infrastructure.Categories;
 using BudgetApp.Infrastructure.Persistence;
 using BudgetApp.Infrastructure.Persistence.Migrations;
 using BudgetApp.Infrastructure.Settings;
@@ -55,7 +56,9 @@ public partial class App : Application
 
             // La base est prête (ouverture protégée ci-dessus) : le dépôt des comptes lit et écrit au même emplacement.
             var started = (ContinueStartup)decision;
-            var repository = new AccountRepository(new SqliteDatabase(started.Location));
+            var database = new SqliteDatabase(started.Location);
+            var repository = new AccountRepository(database);
+            var categoryRepository = new CategoryRepository(database);
 
             var window = new MainWindow();
             var dialogs = new DialogService(window);
@@ -68,7 +71,12 @@ public partial class App : Application
                 (title, message, confirmLabel) => dialogs.ConfirmAsync(title, message, confirmLabel),
                 (title, message, accountName) => dialogs.ConfirmAccountDeletionAsync(title, message, accountName),
                 TimeProvider.System);
-            var viewModel = new MainViewModel(settings, () => TrySave(store, settings), accounts);
+            var categories = new CategoriesViewModel(
+                categoryRepository,
+                dialogs.ShowCategoryFormAsync,
+                (title, message) => dialogs.ShowMessageAsync(title, message),
+                (title, message) => dialogs.ConfirmAsync(title, message, "Supprimer", confirmIsDefault: false, isDestructive: true));
+            var viewModel = new MainViewModel(settings, () => TrySave(store, settings), accounts, categories);
             window.DataContext = viewModel;
             window.ApplySettings(settings);
 

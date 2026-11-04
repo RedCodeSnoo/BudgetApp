@@ -11,12 +11,13 @@ public partial class MainViewModel : ViewModelBase
     private NavigationItemViewModel _selectedItem;
 
     // Constructeur utilisé uniquement par l'aperçu du concepteur Avalonia.
-    public MainViewModel() : this(new AppSettings(), () => { }, null)
+    public MainViewModel() : this(new AppSettings(), () => { }, null, null)
     {
     }
 
     /// <param name="accounts">Page « Comptes » ; <c>null</c> pour l'aperçu du concepteur, qui ne doit jamais ouvrir la base.</param>
-    public MainViewModel(AppSettings appSettings, Action onSettingsChanged, AccountsViewModel? accounts)
+    /// <param name="categories">Page « Catégories » ; <c>null</c> pour l'aperçu du concepteur, comme <paramref name="accounts"/>.</param>
+    public MainViewModel(AppSettings appSettings, Action onSettingsChanged, AccountsViewModel? accounts, CategoriesViewModel? categories)
     {
         IsSidebarCollapsed = appSettings.IsSidebarCollapsed;
 
@@ -32,9 +33,14 @@ public partial class MainViewModel : ViewModelBase
         var settings = new NavigationItemViewModel("Paramètres", "settings", settingsPage, Select);
 
         // Navigation plate (cahier des charges §19) : les pages sont directement accessibles, sans groupe.
-        Items = accounts is null
-            ? new List<NavigationItemViewModel> { dashboard, settings }
-            : new List<NavigationItemViewModel> { dashboard, new("Comptes", "bank", accounts, Select), settings };
+        // L'ordre suit celui du §19 pour les pages qui existent : tableau de bord, comptes, catégories, paramètres.
+        var items = new List<NavigationItemViewModel> { dashboard };
+        if (accounts is not null)
+            items.Add(new NavigationItemViewModel("Comptes", "bank", accounts, Select));
+        if (categories is not null)
+            items.Add(new NavigationItemViewModel("Catégories", "category", categories, Select));
+        items.Add(settings);
+        Items = items;
 
         _selectedItem = dashboard;
         dashboard.IsSelected = true;

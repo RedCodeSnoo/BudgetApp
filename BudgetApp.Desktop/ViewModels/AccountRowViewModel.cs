@@ -8,7 +8,7 @@ namespace BudgetApp.Desktop.ViewModels;
 
 /// <summary>
 /// Une ligne de la liste des comptes. Il présente ce que <c>Core</c> a calculé (alerte, position par rapport au découvert) ;
-/// il ne calcule aucune règle financière. Tant qu'aucune opération n'existe (phase 5), le solde est le solde initial.
+/// il ne calcule aucune règle financière. Le solde affiché est le solde réel calculé par <c>Core</c> ; il est vide (« — ») si le calcul dépasse la capacité des montants.
 /// </summary>
 public partial class AccountRowViewModel : ViewModelBase
 {
@@ -21,6 +21,7 @@ public partial class AccountRowViewModel : ViewModelBase
 
     public AccountRowViewModel(
         Account account,
+        Money? realBalance,
         string typeName,
         Action<AccountRowViewModel> edit,
         Action<AccountRowViewModel> toggleArchive,
@@ -32,7 +33,13 @@ public partial class AccountRowViewModel : ViewModelBase
         _toggleArchive = toggleArchive;
         _delete = delete;
 
-        var balance = account.InitialBalance;
+        if (realBalance is not { } balance)
+        {
+            BalanceText = "—";
+            OverdraftText = "Le solde dépasse la capacité de calcul de l'application.";
+            return;
+        }
+
         BalanceText = MoneyFormatter.Format(balance);
 
         switch (AccountAlerts.Evaluate(balance, account.OverdraftLimit))
@@ -76,7 +83,7 @@ public partial class AccountRowViewModel : ViewModelBase
     public string AlertText { get; } = string.Empty;
 
     /// <summary>Position par rapport à la limite de découvert (§7.2) ; vide si le compte n'a pas de limite.</summary>
-    public string OverdraftText { get; }
+    public string OverdraftText { get; } = string.Empty;
 
     public bool HasOverdraftText => OverdraftText.Length > 0;
 

@@ -11,6 +11,7 @@ using BudgetApp.Desktop.ViewModels;
 using BudgetApp.Desktop.Views;
 using BudgetApp.Infrastructure.Accounts;
 using BudgetApp.Infrastructure.Categories;
+using BudgetApp.Infrastructure.Operations;
 using BudgetApp.Infrastructure.Persistence;
 using BudgetApp.Infrastructure.Persistence.Migrations;
 using BudgetApp.Infrastructure.Settings;
@@ -59,11 +60,13 @@ public partial class App : Application
             var database = new SqliteDatabase(started.Location);
             var repository = new AccountRepository(database);
             var categoryRepository = new CategoryRepository(database);
+            var operationRepository = new OperationRepository(database);
 
             var window = new MainWindow();
             var dialogs = new DialogService(window);
             var accounts = new AccountsViewModel(
                 repository,
+                operationRepository,
                 dialogs.ShowAccountFormAsync,
                 dialogs.ShowTypeFormAsync,
                 (title, message) => dialogs.ShowMessageAsync(title, message),
@@ -73,6 +76,7 @@ public partial class App : Application
                 TimeProvider.System);
             var categories = new CategoriesViewModel(
                 categoryRepository,
+                operationRepository,
                 dialogs.ShowCategoryFormAsync,
                 (title, message) => dialogs.ShowMessageAsync(title, message),
                 (title, message) => dialogs.ConfirmAsync(title, message, "Supprimer", confirmIsDefault: false, isDestructive: true));

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Monetary;
+using BudgetApp.Core.Operations;
 
 namespace BudgetApp.Desktop.ViewModels;
 
@@ -13,6 +14,7 @@ internal static class AccountMessages
     public const string TypeNotFound = "Ce type n'existe plus. Choisissez-en un autre.";
     public const string NewTypeDuplicate = "Ce type existe déjà : choisissez-le dans la liste.";
     public const string InitialBalanceLocked = "Le solde initial d'un compte archivé ne peut pas être modifié.";
+    public const string InitialBalanceLockedByOperations = "Le solde initial ne peut plus être modifié : au moins une opération concerne ce compte.";
     public const string DuplicateTypeName = "Ce nom est déjà utilisé par un autre type.";
 
     public static string ArchiveMessage(string name) =>
@@ -21,8 +23,17 @@ internal static class AccountMessages
     public static string ReactivateMessage(string name) =>
         $"Le compte « {name} » comptera de nouveau dans le patrimoine total.";
 
-    public static string DeleteMessage(string name) =>
-        $"Cette action est irréversible : le compte « {name} » sera supprimé définitivement, sans copie conservée dans l'application.";
+    public static string DeleteMessage(string name, AccountDeletionSummary summary)
+    {
+        var message = $"Cette action est irréversible : le compte « {name} » sera supprimé définitivement, sans copie conservée dans l'application.";
+        if (summary.DeletedCount > 0)
+            message += $" {Count(summary.DeletedCount, "opération sera supprimée", "opérations seront supprimées")} avec lui.";
+        if (summary.KeptTransferCount > 0)
+            message += $" {Count(summary.KeptTransferCount, "virement sera conservé", "virements seront conservés")} sur l'autre compte, avec la mention « compte supprimé ».";
+        return message;
+    }
+
+    private static string Count(int count, string singular, string plural) => $"{count} {(count > 1 ? plural : singular)}";
 
     public const string AccountGone = "Ce compte n'existe plus. La liste a été mise à jour.";
 

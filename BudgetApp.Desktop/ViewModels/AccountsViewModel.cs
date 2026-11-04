@@ -5,7 +5,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Monetary;
+using BudgetApp.Core.Operations;
 using BudgetApp.Infrastructure.Accounts;
+using BudgetApp.Infrastructure.Operations;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
@@ -14,12 +16,13 @@ namespace BudgetApp.Desktop.ViewModels;
 
 /// <summary>
 /// Page « Comptes » : patrimoine total, liste des comptes actifs puis archivés (ordre du dépôt), création et modification.
-/// Elle présente ce que <c>Core</c> calcule ; une panne de lecture est annoncée sur la page, sans rien modifier.
+/// Les soldes sont les soldes réels que <c>Core</c> calcule (solde initial et opérations effectives jusqu'à aujourd'hui) ; une panne de lecture est annoncée sur la page, sans rien modifier.
 /// Elle archive, réactive et supprime les comptes, chaque fois après une fenêtre de confirmation distincte.
 /// </summary>
 public partial class AccountsViewModel : ViewModelBase
 {
     private readonly AccountRepository _repository;
+    private readonly OperationRepository _operations;
     private readonly Func<AccountFormViewModel, Task<bool>> _openForm;
     private readonly Func<TypeFormViewModel, Task<bool>> _openTypeForm;
     private readonly Func<string, string, Task> _showMessage;
@@ -30,6 +33,7 @@ public partial class AccountsViewModel : ViewModelBase
 
     public AccountsViewModel(
         AccountRepository repository,
+        OperationRepository operations,
         Func<AccountFormViewModel, Task<bool>> openForm,
         Func<TypeFormViewModel, Task<bool>> openTypeForm,
         Func<string, string, Task> showMessage,
@@ -39,6 +43,7 @@ public partial class AccountsViewModel : ViewModelBase
         TimeProvider clock)
     {
         _repository = repository;
+        _operations = operations;
         _openForm = openForm;
         _openTypeForm = openTypeForm;
         _showMessage = showMessage;
@@ -89,6 +94,7 @@ public partial class AccountsViewModel : ViewModelBase
     public void Refresh()
     {
         IReadOnlyList<Account> accounts;
+        IReadOnlyList<Operation> operations;
         IReadOnlyList<AccountType> types;
         Dictionary<long, string> typeNames;
         try
@@ -96,6 +102,7 @@ public partial class AccountsViewModel : ViewModelBase
             types = _repository.GetTypes();
             typeNames = types.ToDictionary(type => type.Id, type => type.Name);
             accounts = _repository.GetAccounts();
+            operations = _operations.GetOperations();
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -103,8 +110,10 @@ public partial class AccountsViewModel : ViewModelBase
             return;
         }
 
+        var today = Today();
+        var balances = accounts.ToDictionary(account => account.Id, account => RealBalance(account, operations, today));
         var rows = accounts
-            .Select(account => new AccountRowViewModel(account, typeNames.GetValueOrDefault(account.TypeId, string.Empty), row => _ = EditAsync(row), row => _ = ToggleArchiveAsync(row), row => _ = DeleteAccountAsync(row)))
+            .Select(account => new AccountRowViewModel(account, balances[account.Id], typeNames.GetValueOrDefault(account.TypeId, string.Empty), row => _ = EditAsync(row), row => _ = ToggleArchiveAsync(row), row => _ = DeleteAccountAsync(row)))
             .ToList();
         ActiveRows = rows.Where(row => !row.IsArchived).ToList();
         ArchivedRows = rows.Where(row => row.IsArchived).ToList();
@@ -120,18 +129,34 @@ public partial class AccountsViewModel : ViewModelBase
             .ToList();
         HasTypes = types.Count > 0;
 
-        BuildTotal(accounts);
+        BuildTotal(accounts, balances);
     }
 
-    private void BuildTotal(IReadOnlyList<Account> accounts)
+    /// <summary>Le solde réel d'un compte (<c>Core</c>) ; <c>null</c> si le calcul dépasse la capacité des montants.</summary>
+    private static Money? RealBalance(Account account, IReadOnlyList<Operation> operations, DateOnly today)
+    {
+        try
+        {
+            return BalanceCalculator.RealBalance(account.InitialBalance, account.Id, operations, today);
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
+    }
+
+    private void BuildTotal(IReadOnlyList<Account> accounts, Dictionary<long, Money?> balances)
     {
         var activeCount = accounts.Count(account => account.State == AccountState.Active);
         var plural = activeCount > 1 ? "comptes" : "compte";
         try
         {
-            var total = Patrimony.Total(accounts.Select(account => (account.State, account.InitialBalance)));
+            if (accounts.Any(account => balances[account.Id] is null))
+                throw new OverflowException();
+
+            var total = Patrimony.Total(accounts.Select(account => (account.State, balances[account.Id]!.Value)));
             TotalText = MoneyFormatter.Format(total);
-            TotalCaption = $"Somme des comptes actifs uniquement · {activeCount} {plural}";
+            TotalCaption = $"Somme des soldes réels des comptes actifs uniquement · {activeCount} {plural}";
         }
         catch (OverflowException)
         {
@@ -178,7 +203,7 @@ public partial class AccountsViewModel : ViewModelBase
         AccountFormViewModel form;
         try
         {
-            form = AccountFormViewModel.ForEdit(_repository, row.Account, Today, _showMessage);
+            form = AccountFormViewModel.ForEdit(_repository, _operations, row.Account, Today, _showMessage);
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -227,7 +252,18 @@ public partial class AccountsViewModel : ViewModelBase
     /// </summary>
     private async Task DeleteAccountAsync(AccountRowViewModel row)
     {
-        if (!await _confirmAccountDeletion("Supprimer définitivement le compte", AccountMessages.DeleteMessage(row.Name), row.Name))
+        AccountDeletionSummary summary;
+        try
+        {
+            summary = AccountDeletionSummary.Of(row.Account.Id, _operations.GetOperationsOfAccount(row.Account.Id));
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            await _showMessage("Compte non supprimé", "Les opérations du compte n'ont pas pu être lues. Rien n'a été modifié.");
+            return;
+        }
+
+        if (!await _confirmAccountDeletion("Supprimer définitivement le compte", AccountMessages.DeleteMessage(row.Name, summary), row.Name))
             return;
 
         try

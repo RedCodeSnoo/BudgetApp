@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Categories;
 using BudgetApp.Infrastructure.Categories;
+using BudgetApp.Infrastructure.Operations;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
@@ -16,7 +17,7 @@ namespace BudgetApp.Desktop.ViewModels;
 /// Formulaire de création ou de modification d'une catégorie : nom, type (dépense ou revenu), couleur et icône facultatives.
 /// Il lit les saisies, appelle les règles de <c>Core</c> et le dépôt, puis affiche les refus en français sous le champ.
 /// Aucune règle n'est écrite ici. Un refus n'écrit rien ; une panne de stockage est annoncée et ne modifie rien.
-/// Le type reste modifiable tant qu'aucune opération n'utilise la catégorie (aucune opération n'existe encore).
+/// Le type reste modifiable tant qu'aucune opération n'utilise la catégorie ; ensuite le choix est désactivé et le refus du dépôt est expliqué.
 /// </summary>
 public partial class CategoryFormViewModel : ViewModelBase
 {
@@ -41,10 +42,12 @@ public partial class CategoryFormViewModel : ViewModelBase
     private string? _colorKey;
     private string? _iconKey;
 
-    private CategoryFormViewModel(CategoryRepository repository, Category? editing, Func<string, string, Task> showMessage, CategoryKind defaultKind)
+    private CategoryFormViewModel(CategoryRepository repository, Category? editing, bool kindLocked, Func<string, string, Task> showMessage, CategoryKind defaultKind)
     {
         _repository = repository;
         _editing = editing;
+        IsKindEnabled = !kindLocked;
+        KindHelp = kindLocked ? CategoryMessages.KindLockedHelp : "Modifiable tant qu'aucune opération n'utilise la catégorie.";
         _showMessage = showMessage;
 
         Kinds = new[]
@@ -86,14 +89,17 @@ public partial class CategoryFormViewModel : ViewModelBase
 
     /// <param name="defaultKind">Type présélectionné (celui de l'onglet affiché sur la page).</param>
     public static CategoryFormViewModel ForCreate(CategoryRepository repository, Func<string, string, Task> showMessage, CategoryKind defaultKind = CategoryKind.Expense) =>
-        new(repository, null, showMessage, defaultKind);
+        new(repository, null, false, showMessage, defaultKind);
 
-    public static CategoryFormViewModel ForEdit(CategoryRepository repository, Category category, Func<string, string, Task> showMessage) =>
-        new(repository, category, showMessage, category.Kind);
+    public static CategoryFormViewModel ForEdit(CategoryRepository repository, OperationRepository operations, Category category, Func<string, string, Task> showMessage) =>
+        new(repository, category, operations.IsCategoryUsed(category.Id), showMessage, category.Kind);
 
     public string Title { get; }
 
-    public string KindHelp => "Modifiable tant qu'aucune opération n'utilise la catégorie.";
+    public string KindHelp { get; }
+
+    /// <summary>Faux quand une opération utilise la catégorie : son type n'est alors plus modifiable.</summary>
+    public bool IsKindEnabled { get; }
 
     public IReadOnlyList<KindOptionViewModel> Kinds { get; }
 
@@ -165,6 +171,9 @@ public partial class CategoryFormViewModel : ViewModelBase
                 break;
             case CategorySaveStatus.DuplicateName:
                 NameError = CategoryMessages.DuplicateName(_kind);
+                break;
+            case CategorySaveStatus.KindLocked:
+                await _showMessage("Type non modifiable", CategoryMessages.KindLockedHelp);
                 break;
             case CategorySaveStatus.NotFound:
                 await _showMessage("Catégorie introuvable", CategoryMessages.NotFound);

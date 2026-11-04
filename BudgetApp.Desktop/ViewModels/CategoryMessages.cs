@@ -5,6 +5,8 @@ namespace BudgetApp.Desktop.ViewModels;
 /// <summary>Messages en français des refus et des confirmations de la page Catégories. Les règles elles-mêmes sont dans <c>Core</c> et le dépôt ; ici, seulement le texte.</summary>
 internal static class CategoryMessages
 {
+    public const string KindLockedHelp = "Le type n'est plus modifiable : au moins une opération utilise cette catégorie.";
+
     public const string NotFound = "Cette catégorie n'existe plus. La liste a été actualisée.";
 
     public static string DuplicateName(CategoryKind kind) => kind == CategoryKind.Income

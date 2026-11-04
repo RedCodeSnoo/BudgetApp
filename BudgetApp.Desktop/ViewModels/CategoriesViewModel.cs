@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using BudgetApp.Core.Categories;
 using BudgetApp.Infrastructure.Categories;
+using BudgetApp.Infrastructure.Operations;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
@@ -20,17 +21,20 @@ namespace BudgetApp.Desktop.ViewModels;
 public partial class CategoriesViewModel : ViewModelBase
 {
     private readonly CategoryRepository _repository;
+    private readonly OperationRepository _operations;
     private readonly Func<CategoryFormViewModel, Task<bool>> _openForm;
     private readonly Func<string, string, Task> _showMessage;
     private readonly Func<string, string, Task<bool>> _confirmDeletion;
 
     public CategoriesViewModel(
         CategoryRepository repository,
+        OperationRepository operations,
         Func<CategoryFormViewModel, Task<bool>> openForm,
         Func<string, string, Task> showMessage,
         Func<string, string, Task<bool>> confirmDeletion)
     {
         _repository = repository;
+        _operations = operations;
         _openForm = openForm;
         _showMessage = showMessage;
         _confirmDeletion = confirmDeletion;
@@ -149,7 +153,18 @@ public partial class CategoriesViewModel : ViewModelBase
 
     private async Task EditAsync(CategoryRowViewModel row)
     {
-        if (await _openForm(CategoryFormViewModel.ForEdit(_repository, row.Category, _showMessage)))
+        CategoryFormViewModel form;
+        try
+        {
+            form = CategoryFormViewModel.ForEdit(_repository, _operations, row.Category, _showMessage);
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            await _showMessage("Formulaire indisponible", "L'utilisation de la catégorie n'a pas pu être lue. Rien n'a été modifié.");
+            return;
+        }
+
+        if (await _openForm(form))
             Refresh();
     }
 

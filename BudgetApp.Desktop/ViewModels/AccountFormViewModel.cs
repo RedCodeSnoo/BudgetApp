@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Monetary;
 using BudgetApp.Infrastructure.Accounts;
+using BudgetApp.Infrastructure.Operations;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
@@ -41,7 +42,7 @@ public partial class AccountFormViewModel : ViewModelBase
     private string _colorKey = AccountColors.Default;
     private string? _iconKey;
 
-    private AccountFormViewModel(AccountRepository repository, Account? editing, Func<DateOnly> today, Func<string, string, Task> showMessage)
+    private AccountFormViewModel(AccountRepository repository, Account? editing, bool hasOperations, Func<DateOnly> today, Func<string, string, Task> showMessage)
     {
         _repository = repository;
         _editing = editing;
@@ -74,8 +75,10 @@ public partial class AccountFormViewModel : ViewModelBase
             Title = archived ? "Modifier le compte archivé" : "Modifier le compte";
             Name = editing.Name;
             BalanceText = MoneyFormatter.Format(editing.InitialBalance);
-            BalanceHelp = archived ? "Non modifiable tant que le compte est archivé." : "Modifiable tant qu'aucune opération n'existe.";
-            IsBalanceEnabled = !archived;
+            BalanceHelp = archived
+                ? "Non modifiable tant que le compte est archivé."
+                : hasOperations ? "Non modifiable : au moins une opération concerne ce compte." : "Modifiable tant qu'aucune opération n'existe.";
+            IsBalanceEnabled = !archived && !hasOperations;
             LimitText = editing.OverdraftLimit is { } limit ? MoneyFormatter.Format(limit) : string.Empty;
             SelectedType = types.FirstOrDefault(type => type.Id == editing.TypeId);
             _colorKey = editing.ColorKey;
@@ -92,10 +95,10 @@ public partial class AccountFormViewModel : ViewModelBase
     public event Action<bool>? CloseRequested;
 
     public static AccountFormViewModel ForCreate(AccountRepository repository, Func<DateOnly> today, Func<string, string, Task> showMessage) =>
-        new(repository, null, today, showMessage);
+        new(repository, null, false, today, showMessage);
 
-    public static AccountFormViewModel ForEdit(AccountRepository repository, Account account, Func<DateOnly> today, Func<string, string, Task> showMessage) =>
-        new(repository, account, today, showMessage);
+    public static AccountFormViewModel ForEdit(AccountRepository repository, OperationRepository operations, Account account, Func<DateOnly> today, Func<string, string, Task> showMessage) =>
+        new(repository, account, operations.GetOperationsOfAccount(account.Id).Count > 0, today, showMessage);
 
     public string Title { get; }
 
@@ -270,7 +273,9 @@ public partial class AccountFormViewModel : ViewModelBase
                 TypeError = AccountMessages.TypeNotFound;
                 break;
             case AccountSaveStatus.InitialBalanceLocked:
-                BalanceError = AccountMessages.InitialBalanceLocked;
+                BalanceError = _editing?.State == AccountState.Archived
+                    ? AccountMessages.InitialBalanceLocked
+                    : AccountMessages.InitialBalanceLockedByOperations;
                 break;
             case AccountSaveStatus.NewTypeInvalid:
                 NewTypeError = AccountMessages.ForTypeName(result.NewTypeNameError);

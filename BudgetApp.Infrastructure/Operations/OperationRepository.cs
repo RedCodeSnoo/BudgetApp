@@ -40,6 +40,13 @@ public sealed class OperationRepository
             .ToList();
     }
 
+    /// <summary>Vrai si au moins une opération (effective ou prévue) utilise cette catégorie : son type n'est alors plus modifiable.</summary>
+    public bool IsCategoryUsed(long categoryId)
+    {
+        using var connection = _database.OpenConnection();
+        return OperationRows.CategoryIsUsed(connection, null, categoryId);
+    }
+
     public Operation? GetOperation(long id)
     {
         using var connection = _database.OpenConnection();

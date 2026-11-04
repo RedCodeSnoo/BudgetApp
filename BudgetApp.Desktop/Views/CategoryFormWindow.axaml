@@ -37,7 +37,8 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:KindOptionViewModel">
-                            <Button Classes="plain" Command="{Binding SelectCommand}" AutomationProperties.Name="{Binding Label}">
+                            <Button Classes="plain" Command="{Binding SelectCommand}" AutomationProperties.Name="{Binding Label}"
+                                    IsEnabled="{Binding $parent[ItemsControl].((vm:CategoryFormViewModel)DataContext).IsKindEnabled}">
                                 <Border Classes="choice" Classes.selected="{Binding IsSelected}" MinWidth="120">
                                     <TextBlock Text="{Binding Label}" Margin="12,0"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" />

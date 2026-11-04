@@ -16,6 +16,7 @@ public class ProductionMigrationsTests
     private static readonly Dictionary<int, string> ShippedFingerprints = new()
     {
         [1] = "779b9c3ccd1862308d22b9c8695338c69371d808fb0d740a67f8ff8c6a8e74e8", // CreateAccounts (phase 5.2)
+        [2] = "bc62bf45feb14977a4bc409ae005241fb4e07f39cd7033e4aeefcf55a980d1d8", // CreateCategories (phase 6.2)
     };
 
     // Empreinte SHA-256 du SQL, les fins de ligne CRLF et CR étant d'abord ramenées à LF pour que l'empreinte
@@ -46,10 +47,25 @@ public class ProductionMigrationsTests
     [Fact]
     public void La_migration_1_cree_les_comptes_et_les_types()
     {
-        var first = Assert.Single(ProductionMigrations.All);
+        var first = ProductionMigrations.All[0];
 
         Assert.Equal(1, first.Version);
         Assert.Equal("CreateAccounts", first.Name);
+    }
+
+    [Fact]
+    public void La_migration_2_cree_les_categories()
+    {
+        var second = ProductionMigrations.All[1];
+
+        Assert.Equal(2, second.Version);
+        Assert.Equal("CreateCategories", second.Name);
+    }
+
+    [Fact]
+    public void Le_catalogue_de_production_contient_deux_migrations()
+    {
+        Assert.Equal(2, ProductionMigrations.All.Count);
     }
 
     [Fact]

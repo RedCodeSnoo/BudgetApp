@@ -45,12 +45,12 @@ public class AccountsMigrationTests
     // ---- Structure
 
     [Fact]
-    public void La_migration_1_cree_les_deux_tables_et_passe_la_version_a_1()
+    public void La_migration_1_cree_les_deux_tables_et_le_catalogue_complet_passe_la_version_a_la_derniere()
     {
         using var db = new AccountsDatabase();
         using var connection = db.Database.OpenConnection();
 
-        Assert.Equal(1, connection.Scalar<long>("PRAGMA user_version"));
+        Assert.Equal(BudgetApp.Infrastructure.Persistence.Migrations.ProductionMigrations.All.Count, connection.Scalar<long>("PRAGMA user_version"));
         Assert.Equal(1, connection.Scalar<long>("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'accounts'"));
         Assert.Equal(1, connection.Scalar<long>("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'account_types'"));
         Assert.Equal(1, connection.Scalar<long>("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'accounts_type_id'"));
@@ -299,7 +299,7 @@ public class AccountsMigrationTests
     // ---- Ouverture protégée avec le catalogue de production
 
     [Fact]
-    public void L_ouverture_protegee_cree_la_base_en_version_1_puis_la_trouve_prete()
+    public void L_ouverture_protegee_cree_la_base_a_la_derniere_version_puis_la_trouve_prete()
     {
         using var temp = new TemporaryDatabase();
         var runner = new MigrationRunner(ProductionMigrations.All);

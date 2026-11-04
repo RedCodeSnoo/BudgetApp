@@ -15,6 +15,17 @@ internal static class AccountMessages
     public const string InitialBalanceLocked = "Le solde initial d'un compte archivé ne peut pas être modifié.";
     public const string DuplicateTypeName = "Ce nom est déjà utilisé par un autre type.";
 
+    public static string ArchiveMessage(string name) =>
+        $"Le compte « {name} » ne comptera plus dans le patrimoine total. Il reste consultable et vous pourrez le réactiver à tout moment.";
+
+    public static string ReactivateMessage(string name) =>
+        $"Le compte « {name} » comptera de nouveau dans le patrimoine total.";
+
+    public static string DeleteMessage(string name) =>
+        $"Cette action est irréversible : le compte « {name} » sera supprimé définitivement, sans copie conservée dans l'application.";
+
+    public const string AccountGone = "Ce compte n'existe plus. La liste a été mise à jour.";
+
     /// <summary>Refus du nom dans la fenêtre « Nouveau type » ou « Renommer le type ».</summary>
     public static string ForTypeFormName(NameError error) => error switch
     {

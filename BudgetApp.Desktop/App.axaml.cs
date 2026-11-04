@@ -65,6 +65,8 @@ public partial class App : Application
                 dialogs.ShowTypeFormAsync,
                 (title, message) => dialogs.ShowMessageAsync(title, message),
                 (title, message) => dialogs.ConfirmAsync(title, message, "Supprimer", confirmIsDefault: false, isDestructive: true),
+                (title, message, confirmLabel) => dialogs.ConfirmAsync(title, message, confirmLabel),
+                (title, message, accountName) => dialogs.ConfirmAccountDeletionAsync(title, message, accountName),
                 TimeProvider.System);
             var viewModel = new MainViewModel(settings, () => TrySave(store, settings), accounts);
             window.DataContext = viewModel;

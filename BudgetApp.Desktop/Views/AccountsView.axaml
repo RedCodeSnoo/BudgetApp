@@ -34,11 +34,20 @@
                                              Text="{Binding AlertText}" HorizontalAlignment="Right" />
                     </StackPanel>
 
-                    <Button Grid.Column="3" Classes="icon-action" VerticalAlignment="Center"
-                            Command="{Binding EditCommand}"
-                            ToolTip.Tip="Modifier" AutomationProperties.Name="{Binding EditLabel}">
-                        <controls:Icon Kind="pencil" />
-                    </Button>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                        <Button Classes="icon-action" Command="{Binding EditCommand}"
+                                ToolTip.Tip="Modifier" AutomationProperties.Name="{Binding EditLabel}">
+                            <controls:Icon Kind="pencil" />
+                        </Button>
+                        <Button Classes="icon-action" Command="{Binding ToggleArchiveCommand}"
+                                ToolTip.Tip="{Binding ToggleArchiveTip}" AutomationProperties.Name="{Binding ToggleArchiveLabel}">
+                            <controls:Icon Kind="{Binding ToggleArchiveIcon}" />
+                        </Button>
+                        <Button Classes="icon-action" Command="{Binding DeleteCommand}"
+                                ToolTip.Tip="Supprimer définitivement" AutomationProperties.Name="{Binding DeleteLabel}">
+                            <controls:Icon Kind="trash" />
+                        </Button>
+                    </StackPanel>
                 </Grid>
             </Border>
         </DataTemplate>

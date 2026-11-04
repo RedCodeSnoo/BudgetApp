@@ -16,12 +16,21 @@ public partial class AccountRowViewModel : ViewModelBase
     private const string DefaultIcon = "wallet";
 
     private readonly Action<AccountRowViewModel> _edit;
+    private readonly Action<AccountRowViewModel> _toggleArchive;
+    private readonly Action<AccountRowViewModel> _delete;
 
-    public AccountRowViewModel(Account account, string typeName, Action<AccountRowViewModel> edit)
+    public AccountRowViewModel(
+        Account account,
+        string typeName,
+        Action<AccountRowViewModel> edit,
+        Action<AccountRowViewModel> toggleArchive,
+        Action<AccountRowViewModel> delete)
     {
         Account = account;
         TypeName = typeName;
         _edit = edit;
+        _toggleArchive = toggleArchive;
+        _delete = delete;
 
         var balance = account.InitialBalance;
         BalanceText = MoneyFormatter.Format(balance);
@@ -73,8 +82,24 @@ public partial class AccountRowViewModel : ViewModelBase
 
     public string EditLabel => "Modifier le compte " + Account.Name;
 
+    /// <summary>Infobulle du bouton d'état : « Archiver » pour un compte actif, « Réactiver » pour un compte archivé.</summary>
+    public string ToggleArchiveTip => IsArchived ? "Réactiver" : "Archiver";
+
+    /// <summary>Icône du bouton d'état : « archive » pour archiver, « archive-off » pour réactiver.</summary>
+    public string ToggleArchiveIcon => IsArchived ? "archive-off" : "archive";
+
+    public string ToggleArchiveLabel => (IsArchived ? "Réactiver le compte " : "Archiver le compte ") + Account.Name;
+
+    public string DeleteLabel => "Supprimer définitivement le compte " + Account.Name;
+
     [RelayCommand]
     private void Edit() => _edit(this);
+
+    [RelayCommand]
+    private void ToggleArchive() => _toggleArchive(this);
+
+    [RelayCommand]
+    private void Delete() => _delete(this);
 
     private static string BuildOverdraftText(Money balance, Money? limit)
     {

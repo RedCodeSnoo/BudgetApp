@@ -15,7 +15,7 @@ namespace BudgetApp.Desktop.ViewModels;
 /// <summary>
 /// Page « Comptes » : patrimoine total, liste des comptes actifs puis archivés (ordre du dépôt), création et modification.
 /// Elle présente ce que <c>Core</c> calcule ; une panne de lecture est annoncée sur la page, sans rien modifier.
-/// L'archivage, la réactivation et la suppression arrivent avec les sous-étapes suivantes : aucun bouton n'est affiché avant.
+/// Elle archive, réactive et supprime les comptes, chaque fois après une fenêtre de confirmation distincte.
 /// </summary>
 public partial class AccountsViewModel : ViewModelBase
 {
@@ -24,6 +24,8 @@ public partial class AccountsViewModel : ViewModelBase
     private readonly Func<TypeFormViewModel, Task<bool>> _openTypeForm;
     private readonly Func<string, string, Task> _showMessage;
     private readonly Func<string, string, Task<bool>> _confirmDeletion;
+    private readonly Func<string, string, string, Task<bool>> _confirmChange;
+    private readonly Func<string, string, string, Task<bool>> _confirmAccountDeletion;
     private readonly TimeProvider _clock;
 
     public AccountsViewModel(
@@ -32,6 +34,8 @@ public partial class AccountsViewModel : ViewModelBase
         Func<TypeFormViewModel, Task<bool>> openTypeForm,
         Func<string, string, Task> showMessage,
         Func<string, string, Task<bool>> confirmDeletion,
+        Func<string, string, string, Task<bool>> confirmChange,
+        Func<string, string, string, Task<bool>> confirmAccountDeletion,
         TimeProvider clock)
     {
         _repository = repository;
@@ -39,6 +43,8 @@ public partial class AccountsViewModel : ViewModelBase
         _openTypeForm = openTypeForm;
         _showMessage = showMessage;
         _confirmDeletion = confirmDeletion;
+        _confirmChange = confirmChange;
+        _confirmAccountDeletion = confirmAccountDeletion;
         _clock = clock;
 
         Refresh();
@@ -98,7 +104,7 @@ public partial class AccountsViewModel : ViewModelBase
         }
 
         var rows = accounts
-            .Select(account => new AccountRowViewModel(account, typeNames.GetValueOrDefault(account.TypeId, string.Empty), row => _ = EditAsync(row)))
+            .Select(account => new AccountRowViewModel(account, typeNames.GetValueOrDefault(account.TypeId, string.Empty), row => _ = EditAsync(row), row => _ = ToggleArchiveAsync(row), row => _ = DeleteAccountAsync(row)))
             .ToList();
         ActiveRows = rows.Where(row => !row.IsArchived).ToList();
         ArchivedRows = rows.Where(row => row.IsArchived).ToList();
@@ -182,6 +188,60 @@ public partial class AccountsViewModel : ViewModelBase
 
         if (await _openForm(form))
             Refresh();
+    }
+
+    /// <summary>
+    /// Archive un compte actif ou réactive un compte archivé, après une confirmation dans une fenêtre distincte.
+    /// Annuler ou fermer la fenêtre ne modifie rien. Une panne de stockage est annoncée sans rien modifier.
+    /// </summary>
+    private async Task ToggleArchiveAsync(AccountRowViewModel row)
+    {
+        var archiving = !row.IsArchived;
+        var confirmed = archiving
+            ? await _confirmChange("Archiver le compte", AccountMessages.ArchiveMessage(row.Name), "Archiver")
+            : await _confirmChange("Réactiver le compte", AccountMessages.ReactivateMessage(row.Name), "Réactiver");
+        if (!confirmed)
+            return;
+
+        var failureTitle = archiving ? "Compte non archivé" : "Compte non réactivé";
+        try
+        {
+            var result = archiving ? _repository.Archive(row.Account.Id) : _repository.Reactivate(row.Account.Id);
+            if (result == AccountChange.NotFound)
+                await _showMessage(failureTitle, AccountMessages.AccountGone);
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            await _showMessage(
+                failureTitle,
+                (archiving ? "Le compte n'a pas pu être archivé." : "Le compte n'a pas pu être réactivé.") + " Rien n'a été modifié.");
+            return;
+        }
+
+        Refresh();
+    }
+
+    /// <summary>
+    /// Supprime définitivement un compte, actif ou archivé, après la confirmation renforcée (saisie du nom).
+    /// Annuler ou fermer la fenêtre ne modifie rien. Une panne de stockage est annoncée sans rien modifier.
+    /// </summary>
+    private async Task DeleteAccountAsync(AccountRowViewModel row)
+    {
+        if (!await _confirmAccountDeletion("Supprimer définitivement le compte", AccountMessages.DeleteMessage(row.Name), row.Name))
+            return;
+
+        try
+        {
+            if (!_repository.DeleteAccount(row.Account.Id))
+                await _showMessage("Compte non supprimé", AccountMessages.AccountGone);
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            await _showMessage("Compte non supprimé", "Le compte n'a pas pu être supprimé. Rien n'a été modifié.");
+            return;
+        }
+
+        Refresh();
     }
 
     [RelayCommand]

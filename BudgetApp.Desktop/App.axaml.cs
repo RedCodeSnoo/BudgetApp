@@ -81,7 +81,8 @@ public partial class App : Application
                 TimeProvider.System,
                 dialogs.ShowOperationFormAsync,
                 (title, message) => dialogs.ShowMessageAsync(title, message),
-                (title, message) => dialogs.ConfirmAsync(title, message, "Supprimer", confirmIsDefault: false, isDestructive: true));
+                (title, message) => dialogs.ConfirmAsync(title, message, "Supprimer", confirmIsDefault: false, isDestructive: true),
+                (title, message) => dialogs.ConfirmAsync(title, message, "Enregistrer quand même", confirmIsDefault: false));
             var categories = new CategoriesViewModel(
                 categoryRepository,
                 operationRepository,

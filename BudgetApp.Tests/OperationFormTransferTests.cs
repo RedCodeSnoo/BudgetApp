@@ -9,10 +9,10 @@ namespace BudgetApp.Tests;
 public class OperationFormTransferTests
 {
     private static OperationFormViewModel Create(OperationsDatabase db, DialogLog log) =>
-        OperationFormViewModel.ForCreate(db.Operations, db.Accounts.GetAccounts(), db.Categories.GetCategories(), () => Today, log.ShowMessage);
+        OperationFormViewModel.ForCreate(db.Operations, db.Accounts.GetAccounts(), db.Categories.GetCategories(), () => Today, log.ShowMessage, log.Confirm);
 
     private static OperationFormViewModel Edit(OperationsDatabase db, DialogLog log, Operation operation) =>
-        OperationFormViewModel.ForEdit(db.Operations, db.Accounts.GetAccounts(), db.Categories.GetCategories(), operation, () => Today, log.ShowMessage);
+        OperationFormViewModel.ForEdit(db.Operations, db.Accounts.GetAccounts(), db.Categories.GetCategories(), operation, () => Today, log.ShowMessage, log.Confirm);
 
     private static async Task<bool?> SaveAsync(OperationFormViewModel form)
     {
@@ -43,7 +43,7 @@ public class OperationFormTransferTests
 
         var form = Create(db, new DialogLog());
 
-        Assert.Equal([OperationType.Expense, OperationType.Income, OperationType.Transfer], form.TypeOptions.Select(option => option.Type));
+        Assert.Equal([OperationType.Expense, OperationType.Income, OperationType.Transfer, OperationType.Adjustment], form.TypeOptions.Select(option => option.Type));
         Assert.False(form.HasTransferHint);
     }
 

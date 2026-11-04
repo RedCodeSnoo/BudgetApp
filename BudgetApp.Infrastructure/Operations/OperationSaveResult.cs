@@ -25,6 +25,9 @@ public enum OperationSaveStatus
     /// </summary>
     CounterpartAccountDeleted,
 
+    /// <summary>Un solde ou l'écart d'un ajustement dépasse la capacité de l'entier 64 bits : rien n'est écrit.</summary>
+    BalanceOverflow,
+
     /// <summary>L'opération n'est pas un virement conservé (un compte supprimé) : <c>UpdateKeptTransfer</c> ne s'applique pas ; rien n'est écrit.</summary>
     NotAKeptTransfer,
 }
@@ -46,6 +49,25 @@ public sealed record OperationSaveResult(
 
     internal static OperationSaveResult Invalid(IReadOnlyList<OperationError> errors) => new(OperationSaveStatus.Invalid, null, errors);
 }
+
+/// <summary>Issue du calcul d'un ajustement avant son enregistrement.</summary>
+public enum AdjustmentPreviewStatus
+{
+    /// <summary>Le calcul est fait (voir <see cref="AdjustmentPreview.Plan"/>).</summary>
+    Ready,
+
+    /// <summary>Le compte n'existe pas.</summary>
+    AccountMissing,
+
+    /// <summary>L'ajustement modifié n'existe pas ou n'est pas un ajustement.</summary>
+    NotFound,
+
+    /// <summary>Un solde ou l'écart dépasse la capacité de l'entier 64 bits.</summary>
+    Overflow,
+}
+
+/// <summary>Ce qu'un ajustement ferait au compte, calculé sans rien écrire (aperçu et confirmation de solde négatif).</summary>
+public sealed record AdjustmentPreview(AdjustmentPreviewStatus Status, AdjustmentPlan? Plan);
 
 public enum OperationDeleteStatus
 {

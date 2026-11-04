@@ -15,12 +15,14 @@ using Microsoft.Data.Sqlite;
 namespace BudgetApp.Desktop.ViewModels;
 
 /// <summary>
-/// Formulaire de création ou de modification d'une dépense, d'un revenu ou d'un virement : type, date, montant, description, compte (source et
-/// destinataire pour un virement), catégorie (sauf virement) et note. Il lit les saisies, les convertit (date et montant au format français),
-/// appelle les règles de <c>Core</c> et le dépôt, puis affiche les refus en français sous le champ concerné. Aucune règle n'est écrite ici.
-/// Un refus n'écrit rien ; une panne de stockage est annoncée et ne modifie rien. Le passage entre dépense et revenu retire une catégorie devenue
-/// incompatible, avec un message avant l'enregistrement. Pour un virement conservé après la suppression d'un compte, seuls la date, le montant,
-/// la description et la note se modifient (version 2.10) ; les comptes sont affichés sans pouvoir être changés.
+/// Formulaire de création ou de modification d'une dépense, d'un revenu, d'un virement ou d'un ajustement de solde : type, date, montant (ou solde
+/// constaté), description, compte (source et destinataire pour un virement), catégorie (dépense et revenu), motif (ajustement) et note.
+/// Il lit les saisies, les convertit (date et montant au format français), appelle les règles de <c>Core</c> et le dépôt, puis affiche
+/// les refus en français sous le champ concerné. Aucune règle n'est écrite ici. Un refus n'écrit rien ; une panne de stockage est annoncée
+/// et ne modifie rien. Le passage entre dépense et revenu retire une catégorie devenue incompatible, avec un message avant l'enregistrement.
+/// Pour un virement conservé après la suppression d'un compte, seuls la date, le montant, la description et la note se modifient (version 2.10).
+/// Pour un ajustement, l'utilisateur saisit le solde constaté : l'écart est calculé par <c>Core</c> et affiché avant l'enregistrement, et une
+/// confirmation est demandée si le solde devient négatif (§8.4, point 32).
 /// </summary>
 public partial class OperationFormViewModel : ViewModelBase
 {
@@ -29,6 +31,7 @@ public partial class OperationFormViewModel : ViewModelBase
     private readonly Operation? _editing;
     private readonly Func<DateOnly> _today;
     private readonly Func<string, string, Task> _showMessage;
+    private readonly Func<string, string, Task<bool>> _confirm;
     private OperationType _type;
 
     private OperationFormViewModel(
@@ -37,13 +40,15 @@ public partial class OperationFormViewModel : ViewModelBase
         IReadOnlyList<Category> categories,
         Operation? editing,
         Func<DateOnly> today,
-        Func<string, string, Task> showMessage)
+        Func<string, string, Task> showMessage,
+        Func<string, string, Task<bool>> confirm)
     {
         _repository = repository;
         _categories = categories;
         _editing = editing;
         _today = today;
         _showMessage = showMessage;
+        _confirm = confirm;
 
         AccountChoices = accounts
             .Where(account => account.State == AccountState.Active)
@@ -59,6 +64,7 @@ public partial class OperationFormViewModel : ViewModelBase
                 options.Add(new OperationTypeOptionViewModel(OperationType.Transfer, "Virement", SelectType));
             else
                 TransferHint = OperationMessages.TransferNeedsTwoAccounts;
+            options.Add(new OperationTypeOptionViewModel(OperationType.Adjustment, "Ajustement", SelectType));
         }
         else if (editing.Type is OperationType.Expense or OperationType.Income)
         {
@@ -80,11 +86,18 @@ public partial class OperationFormViewModel : ViewModelBase
         {
             _type = editing.Type;
             IsKept = editing.Type == OperationType.Transfer && editing.DeletedMark != DeletedAccountMark.None;
-            Title = editing.Type == OperationType.Transfer ? "Modifier le virement" : "Modifier l'opération";
+            Title = editing.Type switch
+            {
+                OperationType.Transfer => "Modifier le virement",
+                OperationType.Adjustment => "Modifier l'ajustement",
+                _ => "Modifier l'opération",
+            };
             DateText = FrenchDate.Format(editing.Date);
-            AmountText = MoneyFormatter.Format(editing.Amount);
+            // Un ajustement se saisit par son solde constaté, conservé avec lui ; les autres opérations par leur montant.
+            AmountText = MoneyFormatter.Format(editing.Type == OperationType.Adjustment ? editing.ObservedBalance ?? editing.Amount : editing.Amount);
             Description = editing.Description;
             Note = editing.Note ?? string.Empty;
+            Reason = editing.Reason ?? string.Empty;
             SelectedAccount = AccountChoices.FirstOrDefault(choice => choice.Id == editing.AccountId);
             SelectedDestination = AccountChoices.FirstOrDefault(choice => choice.Id == editing.DestinationAccountId);
             if (IsKept)
@@ -100,32 +113,33 @@ public partial class OperationFormViewModel : ViewModelBase
         CategoryChoices = BuildCategoryChoices();
         SelectedCategory = CategoryChoices.FirstOrDefault(choice => choice.Id is not null && choice.Id == editing?.CategoryId) ?? CategoryChoices[0];
         UpdatePlannedNotice();
+        UpdateAdjustmentSummary();
     }
 
     /// <summary>Demande la fermeture de la fenêtre : <c>true</c> si quelque chose a été enregistré, <c>false</c> sinon.</summary>
     public event Action<bool>? CloseRequested;
 
+    /// <param name="confirm">Demande une confirmation (titre, message) : vraie si l'utilisateur confirme ; utilisée pour un ajustement qui rend le solde négatif.</param>
     public static OperationFormViewModel ForCreate(
         OperationRepository repository,
         IReadOnlyList<Account> accounts,
         IReadOnlyList<Category> categories,
         Func<DateOnly> today,
-        Func<string, string, Task> showMessage) =>
-        new(repository, accounts, categories, null, today, showMessage);
+        Func<string, string, Task> showMessage,
+        Func<string, string, Task<bool>> confirm) =>
+        new(repository, accounts, categories, null, today, showMessage, confirm);
 
-    /// <exception cref="ArgumentException">L'opération est un ajustement : ce formulaire ne le modifie pas (sous-étape 7.7).</exception>
     public static OperationFormViewModel ForEdit(
         OperationRepository repository,
         IReadOnlyList<Account> accounts,
         IReadOnlyList<Category> categories,
         Operation operation,
         Func<DateOnly> today,
-        Func<string, string, Task> showMessage)
+        Func<string, string, Task> showMessage,
+        Func<string, string, Task<bool>> confirm)
     {
         ArgumentNullException.ThrowIfNull(operation);
-        if (operation.Type is not (OperationType.Expense or OperationType.Income or OperationType.Transfer))
-            throw new ArgumentException("Ce formulaire ne modifie pas les ajustements.", nameof(operation));
-        return new(repository, accounts, categories, operation, today, showMessage);
+        return new(repository, accounts, categories, operation, today, showMessage, confirm);
     }
 
     public string Title { get; }
@@ -148,18 +162,23 @@ public partial class OperationFormViewModel : ViewModelBase
 
     public bool HasTransferHint => TransferHint.Length > 0;
 
-    /// <summary>Les boutons de type sont proposés (création, dépense ou revenu) ; ils sont absents pour un virement modifié.</summary>
+    /// <summary>Les boutons de type sont proposés (création, dépense ou revenu) ; ils sont absents pour un virement ou un ajustement modifié.</summary>
     public bool ShowTypeChoice => TypeOptions.Count > 0;
 
     public bool IsTransfer => _type == OperationType.Transfer;
 
-    public bool ShowCategory => !IsTransfer;
+    public bool IsAdjustment => _type == OperationType.Adjustment;
+
+    public bool ShowCategory => _type is OperationType.Expense or OperationType.Income;
 
     public bool ShowDestination => IsTransfer && !IsKept;
 
     public bool ShowAccounts => !IsKept;
 
     public string AccountLabel => IsTransfer ? "Compte source" : "Compte";
+
+    /// <summary>« Solde constaté » pour un ajustement, « Montant » sinon.</summary>
+    public string AmountLabel => IsAdjustment ? "Solde constaté" : "Montant";
 
     [ObservableProperty]
     public partial IReadOnlyList<FilterChoiceViewModel> CategoryChoices { get; set; }
@@ -183,7 +202,15 @@ public partial class OperationFormViewModel : ViewModelBase
     public partial string Description { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string Reason { get; set; } = string.Empty;
+
+    [ObservableProperty]
     public partial string Note { get; set; } = string.Empty;
+
+    /// <summary>L'effet d'un ajustement sur le solde (solde à la date, solde constaté, écart) ; vide hors ajustement ou tant que la saisie est illisible.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAdjustmentSummary))]
+    public partial string AdjustmentSummary { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDateError))]
@@ -210,6 +237,10 @@ public partial class OperationFormViewModel : ViewModelBase
     public partial string CategoryError { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReasonError))]
+    public partial string ReasonError { get; set; } = string.Empty;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNoteError))]
     public partial string NoteError { get; set; } = string.Empty;
 
@@ -227,6 +258,8 @@ public partial class OperationFormViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(HasPlannedNotice))]
     public partial string PlannedNotice { get; set; } = string.Empty;
 
+    public bool HasAdjustmentSummary => AdjustmentSummary.Length > 0;
+
     public bool HasDateError => DateError.Length > 0;
 
     public bool HasAmountError => AmountError.Length > 0;
@@ -239,6 +272,8 @@ public partial class OperationFormViewModel : ViewModelBase
 
     public bool HasCategoryError => CategoryError.Length > 0;
 
+    public bool HasReasonError => ReasonError.Length > 0;
+
     public bool HasNoteError => NoteError.Length > 0;
 
     public bool HasGeneralError => GeneralError.Length > 0;
@@ -247,7 +282,15 @@ public partial class OperationFormViewModel : ViewModelBase
 
     public bool HasPlannedNotice => PlannedNotice.Length > 0;
 
-    partial void OnDateTextChanged(string value) => UpdatePlannedNotice();
+    partial void OnDateTextChanged(string value)
+    {
+        UpdatePlannedNotice();
+        UpdateAdjustmentSummary();
+    }
+
+    partial void OnAmountTextChanged(string value) => UpdateAdjustmentSummary();
+
+    partial void OnSelectedAccountChanged(FilterChoiceViewModel? value) => UpdateAdjustmentSummary();
 
     [RelayCommand]
     private void Cancel() => CloseRequested?.Invoke(false);
@@ -306,13 +349,29 @@ public partial class OperationFormViewModel : ViewModelBase
         OperationSaveResult result;
         try
         {
-            if (IsKept)
+            if (IsAdjustment)
+            {
+                var request = new AdjustmentRequest(accountId, date, amount.Value, Description, Reason, Note);
+                var preview = _repository.PreviewAdjustment(_editing?.Id, request, today);
+                if (preview.Plan is { RequiresConfirmation: true } plan
+                    && !await _confirm(
+                        OperationMessages.NegativeBalanceTitle,
+                        OperationMessages.NegativeBalanceMessage(SelectedAccount!.Label, MoneyFormatter.Format(plan.RealBalanceAfter))))
+                {
+                    return;
+                }
+
+                result = _editing is null
+                    ? _repository.CreateAdjustment(request, today)
+                    : _repository.UpdateAdjustment(_editing.Id, request, today);
+            }
+            else if (IsKept)
             {
                 result = _repository.UpdateKeptTransfer(_editing!.Id, new KeptTransferInput(date, Description, amount.Value, Note), today);
             }
             else
             {
-                var categoryId = IsTransfer ? null : SelectedCategory?.Id;
+                var categoryId = ShowCategory ? SelectedCategory?.Id : null;
                 var input = new OperationInput(_type, date, Description, amount.Value, accountId, destinationId, categoryId, Note, null, null);
                 result = _editing is null
                     ? _repository.CreateOperation(input, today)
@@ -343,6 +402,9 @@ public partial class OperationFormViewModel : ViewModelBase
                 else
                     AccountError = OperationMessages.AccountArchived;
                 break;
+            case OperationSaveStatus.BalanceOverflow:
+                GeneralError = OperationMessages.BalanceOverflow;
+                break;
             default:
                 // Changement de type interdit ou virement dans un état inattendu : impossible depuis ce formulaire, mais jamais silencieux.
                 GeneralError = "Cette opération ne peut pas être enregistrée.";
@@ -361,12 +423,12 @@ public partial class OperationFormViewModel : ViewModelBase
         var notice = string.Empty;
         if (selected is not null)
         {
-            if (next == OperationType.Transfer)
+            if (next is OperationType.Transfer or OperationType.Adjustment)
             {
-                // Un virement n'a jamais de catégorie (point 25 du §28) : elle est retirée, avec un message avant l'enregistrement.
-                notice = OperationMessages.CategoryRemovedForTransfer(selected.Name);
+                // Un virement et un ajustement n'ont jamais de catégorie (point 25 du §28) : elle est retirée, avec un message avant l'enregistrement.
+                notice = OperationMessages.CategoryRemovedForNoCategoryType(selected.Name, next == OperationType.Transfer ? "virement" : "ajustement");
             }
-            else if (previous != OperationType.Transfer
+            else if (previous is OperationType.Expense or OperationType.Income
                 && TypeChangeRule.Evaluate(previous, next, hasCategory: true) == TypeChangeOutcome.AllowedClearingCategory)
             {
                 notice = OperationMessages.CategoryRemoved(selected.Name, option.Label);
@@ -376,16 +438,27 @@ public partial class OperationFormViewModel : ViewModelBase
         _type = next;
         foreach (var type in TypeOptions)
             type.IsSelected = ReferenceEquals(type, option);
+
+        // La description d'un ajustement est préremplie ; elle est retirée si l'utilisateur change d'avis sans l'avoir modifiée.
+        if (next == OperationType.Adjustment && Description.Length == 0)
+            Description = OperationMessages.DefaultAdjustmentDescription;
+        else if (previous == OperationType.Adjustment && Description == OperationMessages.DefaultAdjustmentDescription)
+            Description = string.Empty;
+
         OnPropertyChanged(nameof(IsTransfer));
+        OnPropertyChanged(nameof(IsAdjustment));
         OnPropertyChanged(nameof(ShowCategory));
         OnPropertyChanged(nameof(ShowDestination));
         OnPropertyChanged(nameof(AccountLabel));
+        OnPropertyChanged(nameof(AmountLabel));
 
         CategoryChoices = BuildCategoryChoices();
         SelectedCategory = CategoryChoices[0];
         CategoryError = string.Empty;
         DestinationError = string.Empty;
         CategoryNotice = notice;
+        UpdatePlannedNotice();
+        UpdateAdjustmentSummary();
     }
 
     private IReadOnlyList<FilterChoiceViewModel> BuildCategoryChoices() =>
@@ -404,10 +477,42 @@ public partial class OperationFormViewModel : ViewModelBase
         return $"{source} → {destination}";
     }
 
+    // Un ajustement n'est jamais prévu : sa date ne peut pas être future, l'avertissement « prévue » ne s'applique pas.
     private void UpdatePlannedNotice() =>
-        PlannedNotice = FrenchDate.TryParse(DateText, out var date) && OperationStatus.StateOn(date, _today()) == OperationState.Planned
+        PlannedNotice = !IsAdjustment && FrenchDate.TryParse(DateText, out var date) && OperationStatus.StateOn(date, _today()) == OperationState.Planned
             ? OperationMessages.PlannedNotice
             : string.Empty;
+
+    private void UpdateAdjustmentSummary()
+    {
+        if (!IsAdjustment || SelectedAccount?.Id is not { } accountId
+            || !FrenchDate.TryParse(DateText, out var date) || MoneyParser.Parse(AmountText) is not { IsSuccess: true } observed)
+        {
+            AdjustmentSummary = string.Empty;
+            return;
+        }
+
+        try
+        {
+            var request = new AdjustmentRequest(accountId, date, observed.Value, null, null, null);
+            var preview = _repository.PreviewAdjustment(_editing?.Id, request, _today());
+            AdjustmentSummary = preview switch
+            {
+                { Status: AdjustmentPreviewStatus.Ready, Plan: { } plan } => OperationMessages.AdjustmentSummary(
+                    FrenchDate.Format(date),
+                    MoneyFormatter.Format(plan.BalanceBefore),
+                    MoneyFormatter.Format(observed.Value),
+                    MoneyFormatter.Format(plan.Amount),
+                    plan.IsAmountKept),
+                { Status: AdjustmentPreviewStatus.Overflow } => OperationMessages.BalanceOverflow,
+                _ => string.Empty,
+            };
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            AdjustmentSummary = OperationMessages.BalanceUnreadable;
+        }
+    }
 
     private void ClearErrors()
     {
@@ -417,6 +522,7 @@ public partial class OperationFormViewModel : ViewModelBase
         AccountError = string.Empty;
         DestinationError = string.Empty;
         CategoryError = string.Empty;
+        ReasonError = string.Empty;
         NoteError = string.Empty;
         GeneralError = string.Empty;
     }
@@ -438,8 +544,18 @@ public partial class OperationFormViewModel : ViewModelBase
                 case OperationError.NoteTooLong:
                     NoteError = OperationMessages.ForNote(error);
                     break;
+                case OperationError.ReasonInvalidText:
+                case OperationError.ReasonHasControlCharacter:
+                case OperationError.ReasonTooLong:
+                    ReasonError = OperationMessages.ForReason(error);
+                    break;
                 case OperationError.AmountNotPositive:
+                case OperationError.AdjustmentAmountZero:
+                case OperationError.ObservedBalanceRequired:
                     AmountError = OperationMessages.ForAmount(error);
+                    break;
+                case OperationError.AdjustmentDateInFuture:
+                    DateError = OperationMessages.AdjustmentDateInFuture;
                     break;
                 case OperationError.AccountMissing:
                 case OperationError.AccountArchived:

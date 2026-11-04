@@ -52,5 +52,5 @@ internal sealed class DialogLog
     }
 
     public OperationsViewModel NewOperationsPage(OperationsDatabase db, DateOnly? today = null) =>
-        new(db.Operations, db.Accounts, db.Categories, new FixedClock(today ?? OperationTestData.Today), OpenForm, ShowMessage, Confirm);
+        new(db.Operations, db.Accounts, db.Categories, new FixedClock(today ?? OperationTestData.Today), OpenForm, ShowMessage, Confirm, Confirm);
 }

@@ -112,10 +112,19 @@ public class OperationRowViewModelTests
     }
 
     [Fact]
-    public void Les_virements_proposent_des_actions_et_les_ajustements_encore_aucune()
+    public void Tous_les_types_d_operation_proposent_des_actions_quand_les_comptes_sont_actifs()
     {
         Assert.True(Row(Transfer(1, 1, 2)).CanAct);
-        Assert.False(Row(Operation(2, OperationType.Adjustment, -100)).CanAct);
+        Assert.True(Row(Operation(2, OperationType.Adjustment, -100)).CanAct);
+    }
+
+    [Fact]
+    public void Un_ajustement_d_un_compte_archive_est_verrouille_sans_action()
+    {
+        var row = Row(Operation(1, OperationType.Adjustment, -100, accountId: 3));
+
+        Assert.True(row.IsLocked);
+        Assert.False(row.CanAct);
     }
 
     [Fact]

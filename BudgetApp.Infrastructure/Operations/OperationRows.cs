@@ -43,6 +43,14 @@ internal static class OperationRows
         return new OperationContext(today, accounts, categories);
     }
 
+    /// <summary>Le solde initial d'un compte, ou <c>null</c> si le compte n'existe pas.</summary>
+    public static Money? ReadInitialBalance(SqliteConnection connection, SqliteTransaction? transaction, long accountId)
+    {
+        using var command = connection.Command(transaction, "SELECT initial_balance_cents FROM accounts WHERE id = $id;", ("$id", accountId));
+        var value = command.ExecuteScalar();
+        return value is null or DBNull ? null : Money.FromCents(Convert.ToInt64(value, CultureInfo.InvariantCulture));
+    }
+
     public static Dictionary<long, AccountState> ReadAccountStates(SqliteConnection connection, SqliteTransaction transaction)
     {
         var accounts = new Dictionary<long, AccountState>();

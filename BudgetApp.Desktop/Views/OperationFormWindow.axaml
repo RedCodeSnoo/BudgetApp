@@ -62,7 +62,7 @@
                                Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="6">
-                    <TextBlock Text="Montant" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding AmountLabel}" FontWeight="SemiBold" />
                     <TextBox x:Name="AmountBox" Text="{Binding AmountText}" PlaceholderText="0,00" AutomationProperties.Name="Montant" />
                     <TextBlock Text="{Binding AmountError}" IsVisible="{Binding HasAmountError}" TextWrapping="Wrap"
                                Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
@@ -75,11 +75,23 @@
                            Foreground="{DynamicResource WarningTextBrush}" />
             </Border>
 
+            <!-- Effet d'un ajustement sur le solde : solde à la date, solde constaté, écart enregistré. -->
+            <Border IsVisible="{Binding HasAdjustmentSummary}" Padding="12,10" CornerRadius="8" Background="{DynamicResource AccentSoftBrush}">
+                <TextBlock Text="{Binding AdjustmentSummary}" TextWrapping="Wrap" AutomationProperties.Name="Effet de l'ajustement sur le solde" />
+            </Border>
+
             <StackPanel Spacing="6">
                 <TextBlock Text="Description" FontWeight="SemiBold" />
                 <TextBox x:Name="DescriptionBox" Text="{Binding Description}" PlaceholderText="Courses de la semaine"
                          AutomationProperties.Name="Description" />
                 <TextBlock Text="{Binding DescriptionError}" IsVisible="{Binding HasDescriptionError}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsVisible="{Binding IsAdjustment}">
+                <TextBlock Text="Motif (facultatif)" FontWeight="SemiBold" />
+                <TextBox Text="{Binding Reason}" PlaceholderText="Tickets oubliés" AutomationProperties.Name="Motif de l'ajustement" />
+                <TextBlock Text="{Binding ReasonError}" IsVisible="{Binding HasReasonError}" TextWrapping="Wrap"
                            Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
             </StackPanel>
 

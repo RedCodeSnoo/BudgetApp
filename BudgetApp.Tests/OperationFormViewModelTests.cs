@@ -12,10 +12,10 @@ namespace BudgetApp.Tests;
 public class OperationFormViewModelTests
 {
     private static OperationFormViewModel Create(OperationsDatabase db, DialogLog log) =>
-        OperationFormViewModel.ForCreate(db.Operations, db.Accounts.GetAccounts(), db.Categories.GetCategories(), () => Today, log.ShowMessage);
+        OperationFormViewModel.ForCreate(db.Operations, db.Accounts.GetAccounts(), db.Categories.GetCategories(), () => Today, log.ShowMessage, log.Confirm);
 
     private static OperationFormViewModel Edit(OperationsDatabase db, DialogLog log, Operation operation) =>
-        OperationFormViewModel.ForEdit(db.Operations, db.Accounts.GetAccounts(), db.Categories.GetCategories(), operation, () => Today, log.ShowMessage);
+        OperationFormViewModel.ForEdit(db.Operations, db.Accounts.GetAccounts(), db.Categories.GetCategories(), operation, () => Today, log.ShowMessage, log.Confirm);
 
     private static async Task<bool?> SaveAsync(OperationFormViewModel form)
     {
@@ -441,13 +441,11 @@ public class OperationFormViewModelTests
     }
 
     [Fact]
-    public void Le_formulaire_refuse_de_modifier_un_ajustement()
+    public void Le_formulaire_refuse_une_operation_nulle()
     {
         using var db = new OperationsDatabase();
-        var account = db.NewAccount("Courant");
-        var adjustment = db.SaveAdjustment(account.Id);
+        db.NewAccount("Courant");
 
-        Assert.Throws<ArgumentException>(() => Edit(db, new DialogLog(), adjustment));
         Assert.Throws<ArgumentNullException>(() => Edit(db, new DialogLog(), null!));
     }
 

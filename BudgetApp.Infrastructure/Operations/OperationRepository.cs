@@ -65,40 +65,7 @@ public sealed class OperationRepository
                 return OperationSaveResult.Invalid(validation.Errors);
             var valid = validation.Valid!;
 
-            connection.Run(
-                transaction,
-                """
-                INSERT INTO operations (type, operation_date, description, amount_cents, account_id, destination_account_id, deleted_mark, category_id, note, observed_balance_cents, reason, created_on, modified_on)
-                VALUES ($type, $date, $description, $amount, $account, $destination, 0, $category, $note, $observed, $reason, $created, $modified);
-                """,
-                ("$type", (long)valid.Type),
-                ("$date", AccountRows.FormatDate(valid.Date)),
-                ("$description", valid.Description),
-                ("$amount", valid.Amount.Cents),
-                ("$account", valid.AccountId),
-                ("$destination", valid.DestinationAccountId),
-                ("$category", valid.CategoryId),
-                ("$note", valid.Note),
-                ("$observed", valid.ObservedBalance?.Cents),
-                ("$reason", valid.Reason),
-                ("$created", AccountRows.FormatDate(today)),
-                ("$modified", AccountRows.FormatDate(today)));
-
-            return OperationSaveResult.Saved(new Operation(
-                connection.LastInsertedId(transaction),
-                valid.Type,
-                valid.Date,
-                valid.Description!,
-                valid.Amount,
-                valid.AccountId,
-                valid.DestinationAccountId,
-                DeletedAccountMark.None,
-                valid.CategoryId,
-                valid.Note,
-                valid.ObservedBalance,
-                valid.Reason,
-                today,
-                today));
+            return OperationSaveResult.Saved(InsertValid(connection, transaction, valid, today));
         });
     }
 
@@ -132,42 +99,7 @@ public sealed class OperationRepository
             if (TypeChangeRule.Evaluate(current.Type, valid.Type, current.CategoryId is not null) == TypeChangeOutcome.Refused)
                 return OperationSaveResult.Failed(OperationSaveStatus.TypeChangeRefused);
 
-            connection.Run(
-                transaction,
-                """
-                UPDATE operations
-                SET type = $type, operation_date = $date, description = $description, amount_cents = $amount,
-                    account_id = $account, destination_account_id = $destination, category_id = $category, note = $note,
-                    observed_balance_cents = $observed, reason = $reason, modified_on = $modified
-                WHERE id = $id;
-                """,
-                ("$type", (long)valid.Type),
-                ("$date", AccountRows.FormatDate(valid.Date)),
-                ("$description", valid.Description),
-                ("$amount", valid.Amount.Cents),
-                ("$account", valid.AccountId),
-                ("$destination", valid.DestinationAccountId),
-                ("$category", valid.CategoryId),
-                ("$note", valid.Note),
-                ("$observed", valid.ObservedBalance?.Cents),
-                ("$reason", valid.Reason),
-                ("$modified", AccountRows.FormatDate(today)),
-                ("$id", id));
-
-            return OperationSaveResult.Saved(current with
-            {
-                Type = valid.Type,
-                Date = valid.Date,
-                Description = valid.Description!,
-                Amount = valid.Amount,
-                AccountId = valid.AccountId,
-                DestinationAccountId = valid.DestinationAccountId,
-                CategoryId = valid.CategoryId,
-                Note = valid.Note,
-                ObservedBalance = valid.ObservedBalance,
-                Reason = valid.Reason,
-                ModifiedOn = today,
-            });
+            return OperationSaveResult.Saved(UpdateValid(connection, transaction, id, current, valid, today));
         });
     }
 
@@ -218,6 +150,120 @@ public sealed class OperationRepository
         });
     }
 
+    /// <summary>
+    /// Calcule, sans rien écrire, ce qu'un ajustement ferait au compte : solde à la date, écart, solde réel après et nécessité d'une confirmation
+    /// (§8.4, point 32). <paramref name="existingId"/> désigne l'ajustement modifié, ou <c>null</c> pour une création.
+    /// </summary>
+    public AdjustmentPreview PreviewAdjustment(long? existingId, AdjustmentRequest request, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        using var connection = _database.OpenConnection();
+        Operation? current = null;
+        if (existingId is { } id)
+        {
+            current = OperationRows.ReadOperations(connection, null, "WHERE id = $id", ("$id", id)).FirstOrDefault();
+            if (current is not { Type: OperationType.Adjustment })
+                return new AdjustmentPreview(AdjustmentPreviewStatus.NotFound, null);
+        }
+
+        if (OperationRows.ReadInitialBalance(connection, null, request.AccountId) is not { } initial)
+            return new AdjustmentPreview(AdjustmentPreviewStatus.AccountMissing, null);
+
+        var operations = OperationRows.ReadOperations(
+            connection, null, "WHERE account_id = $id OR destination_account_id = $id OR id = $current",
+            ("$id", request.AccountId), ("$current", current?.Id ?? 0L));
+        try
+        {
+            return new AdjustmentPreview(AdjustmentPreviewStatus.Ready, AdjustmentPlanner.Plan(initial, operations, current, request, today));
+        }
+        catch (OverflowException)
+        {
+            return new AdjustmentPreview(AdjustmentPreviewStatus.Overflow, null);
+        }
+    }
+
+    /// <summary>
+    /// Crée un ajustement : l'écart est calculé dans la transaction, à partir des opérations du compte lues à cet instant, par
+    /// <see cref="AdjustmentPlanner"/> (jamais passé par l'appelant). Les règles de <see cref="OperationValidator"/> s'appliquent ensuite.
+    /// </summary>
+    public OperationSaveResult CreateAdjustment(AdjustmentRequest request, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return _database.InTransaction((connection, transaction) =>
+        {
+            var prepared = PrepareAdjustment(connection, transaction, null, request, today);
+            if (prepared.Failure is { } failure)
+                return failure;
+
+            var validation = OperationValidator.Validate(prepared.Input!, OperationRows.ReadContext(connection, transaction, today));
+            if (!validation.IsValid)
+                return OperationSaveResult.Invalid(validation.Errors);
+
+            return OperationSaveResult.Saved(InsertValid(connection, transaction, validation.Valid!, today));
+        });
+    }
+
+    /// <summary>
+    /// Modifie un ajustement. L'écart est recalculé seulement si la date, le compte ou le solde constaté changent ; sinon le montant existant
+    /// est conservé (point 32(e)). Refusée si l'ajustement concerne un compte archivé, ou si l'opération n'est pas un ajustement.
+    /// </summary>
+    public OperationSaveResult UpdateAdjustment(long id, AdjustmentRequest request, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return _database.InTransaction((connection, transaction) =>
+        {
+            var current = OperationRows.ReadOperations(connection, transaction, "WHERE id = $id", ("$id", id)).FirstOrDefault();
+            if (current is null)
+                return OperationSaveResult.Failed(OperationSaveStatus.NotFound);
+
+            if (current.Type != OperationType.Adjustment)
+                return OperationSaveResult.Failed(OperationSaveStatus.TypeChangeRefused);
+
+            var context = OperationRows.ReadContext(connection, transaction, today);
+            if (OperationLock.IsLockedByArchivedAccount(current, context.Accounts))
+                return OperationSaveResult.Failed(OperationSaveStatus.AccountArchived);
+
+            var prepared = PrepareAdjustment(connection, transaction, current, request, today);
+            if (prepared.Failure is { } failure)
+                return failure;
+
+            var validation = OperationValidator.Validate(prepared.Input!, context);
+            if (!validation.IsValid)
+                return OperationSaveResult.Invalid(validation.Errors);
+
+            return OperationSaveResult.Saved(UpdateValid(connection, transaction, id, current, validation.Valid!, today));
+        });
+    }
+
+    private static (OperationInput? Input, OperationSaveResult? Failure) PrepareAdjustment(
+        SqliteConnection connection, SqliteTransaction transaction, Operation? current, AdjustmentRequest request, DateOnly today)
+    {
+        if (OperationRows.ReadInitialBalance(connection, transaction, request.AccountId) is not { } initial)
+            return (null, OperationSaveResult.Invalid([OperationError.AccountMissing]));
+
+        var operations = OperationRows.ReadOperations(
+            connection, transaction, "WHERE account_id = $id OR destination_account_id = $id OR id = $current",
+            ("$id", request.AccountId), ("$current", current?.Id ?? 0L));
+
+        AdjustmentPlan plan;
+        try
+        {
+            plan = AdjustmentPlanner.Plan(initial, operations, current, request, today);
+        }
+        catch (OverflowException)
+        {
+            return (null, OperationSaveResult.Failed(OperationSaveStatus.BalanceOverflow));
+        }
+
+        var input = new OperationInput(
+            OperationType.Adjustment, request.Date, request.Description, plan.Amount, request.AccountId, null, null,
+            request.Note, request.ObservedBalance, request.Reason);
+        return (input, null);
+    }
+
     /// <summary>Supprime une opération, sauf si elle concerne un compte archivé.</summary>
     public OperationDeleteResult DeleteOperation(long id)
     {
@@ -233,5 +279,83 @@ public sealed class OperationRepository
             connection.Run(transaction, "DELETE FROM operations WHERE id = $id;", ("$id", id));
             return new OperationDeleteResult(OperationDeleteStatus.Deleted);
         });
+    }
+
+    private static Operation InsertValid(SqliteConnection connection, SqliteTransaction transaction, OperationInput valid, DateOnly today)
+    {
+        connection.Run(
+            transaction,
+            """
+            INSERT INTO operations (type, operation_date, description, amount_cents, account_id, destination_account_id, deleted_mark, category_id, note, observed_balance_cents, reason, created_on, modified_on)
+            VALUES ($type, $date, $description, $amount, $account, $destination, 0, $category, $note, $observed, $reason, $created, $modified);
+            """,
+            ("$type", (long)valid.Type),
+            ("$date", AccountRows.FormatDate(valid.Date)),
+            ("$description", valid.Description),
+            ("$amount", valid.Amount.Cents),
+            ("$account", valid.AccountId),
+            ("$destination", valid.DestinationAccountId),
+            ("$category", valid.CategoryId),
+            ("$note", valid.Note),
+            ("$observed", valid.ObservedBalance?.Cents),
+            ("$reason", valid.Reason),
+            ("$created", AccountRows.FormatDate(today)),
+            ("$modified", AccountRows.FormatDate(today)));
+
+        return new Operation(
+            connection.LastInsertedId(transaction),
+            valid.Type,
+            valid.Date,
+            valid.Description!,
+            valid.Amount,
+            valid.AccountId,
+            valid.DestinationAccountId,
+            DeletedAccountMark.None,
+            valid.CategoryId,
+            valid.Note,
+            valid.ObservedBalance,
+            valid.Reason,
+            today,
+            today);
+    }
+
+    private static Operation UpdateValid(SqliteConnection connection, SqliteTransaction transaction, long id, Operation current, OperationInput valid, DateOnly today)
+    {
+        connection.Run(
+            transaction,
+            """
+            UPDATE operations
+            SET type = $type, operation_date = $date, description = $description, amount_cents = $amount,
+                account_id = $account, destination_account_id = $destination, category_id = $category, note = $note,
+                observed_balance_cents = $observed, reason = $reason, modified_on = $modified
+            WHERE id = $id;
+            """,
+            ("$type", (long)valid.Type),
+            ("$date", AccountRows.FormatDate(valid.Date)),
+            ("$description", valid.Description),
+            ("$amount", valid.Amount.Cents),
+            ("$account", valid.AccountId),
+            ("$destination", valid.DestinationAccountId),
+            ("$category", valid.CategoryId),
+            ("$note", valid.Note),
+            ("$observed", valid.ObservedBalance?.Cents),
+            ("$reason", valid.Reason),
+            ("$modified", AccountRows.FormatDate(today)),
+            ("$id", id));
+
+        return current with
+        {
+            Type = valid.Type,
+            Date = valid.Date,
+            Description = valid.Description!,
+            Amount = valid.Amount,
+            AccountId = valid.AccountId,
+            DestinationAccountId = valid.DestinationAccountId,
+            CategoryId = valid.CategoryId,
+            Note = valid.Note,
+            ObservedBalance = valid.ObservedBalance,
+            Reason = valid.Reason,
+            ModifiedOn = today,
+        };
     }
 }

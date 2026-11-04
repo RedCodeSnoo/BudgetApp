@@ -20,8 +20,8 @@ namespace BudgetApp.Desktop.ViewModels;
 /// Page « Opérations » (consultation et filtres, §15) : la liste de toutes les opérations, la plus récente d'abord, et des filtres combinables
 /// (recherche, type, compte, catégorie, dates, montants). Le filtrage lui-même est fait par <see cref="OperationFilter"/> (<c>Core</c>) ;
 /// cette classe lit les saisies, les convertit (dates et montants au format français), signale une saisie invalide sans l'appliquer,
-/// et présente le résultat. Elle crée, modifie et supprime les dépenses, les revenus et les virements (formulaire, confirmation de suppression) ;
-/// les ajustements n'ont pas encore d'action (sous-étape 7.7). Une panne de lecture ou d'écriture est annoncée, sans rien modifier.
+/// et présente le résultat. Elle crée, modifie et supprime les dépenses, les revenus, les virements
+/// et les ajustements (formulaire, confirmation de suppression). Une panne de lecture ou d'écriture est annoncée, sans rien modifier.
 /// </summary>
 public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
 {
@@ -35,6 +35,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
     private readonly Func<OperationFormViewModel, Task<bool>> _openForm;
     private readonly Func<string, string, Task> _showMessage;
     private readonly Func<string, string, Task<bool>> _confirmDeletion;
+    private readonly Func<string, string, Task<bool>> _confirmNegativeBalance;
 
     private IReadOnlyList<Account> _accountList = [];
     private IReadOnlyList<Category> _categoryList = [];
@@ -54,7 +55,8 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
         TimeProvider clock,
         Func<OperationFormViewModel, Task<bool>> openForm,
         Func<string, string, Task> showMessage,
-        Func<string, string, Task<bool>> confirmDeletion)
+        Func<string, string, Task<bool>> confirmDeletion,
+        Func<string, string, Task<bool>> confirmNegativeBalance)
     {
         _operations = operations;
         _accounts = accounts;
@@ -63,6 +65,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
         _openForm = openForm;
         _showMessage = showMessage;
         _confirmDeletion = confirmDeletion;
+        _confirmNegativeBalance = confirmNegativeBalance;
 
         TypeChoices =
         [
@@ -219,14 +222,14 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
             return;
         }
 
-        var form = OperationFormViewModel.ForCreate(_operations, _accountList, _categoryList, Today, _showMessage);
+        var form = OperationFormViewModel.ForCreate(_operations, _accountList, _categoryList, Today, _showMessage, _confirmNegativeBalance);
         if (await _openForm(form))
             Refresh();
     }
 
     private async Task EditAsync(OperationRowViewModel row)
     {
-        var form = OperationFormViewModel.ForEdit(_operations, _accountList, _categoryList, row.Operation, Today, _showMessage);
+        var form = OperationFormViewModel.ForEdit(_operations, _accountList, _categoryList, row.Operation, Today, _showMessage, _confirmNegativeBalance);
         if (await _openForm(form))
             Refresh();
     }
@@ -234,11 +237,17 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
     /// <summary>Supprime une dépense ou un revenu après confirmation (« Annuler » par défaut). Une panne de stockage est annoncée sans rien modifier.</summary>
     private async Task DeleteAsync(OperationRowViewModel row)
     {
-        var isTransfer = row.Operation.Type == OperationType.Transfer;
-        var message = isTransfer
-            ? OperationMessages.DeleteTransferMessage(row.Description, row.DateText, row.AmountText, row.Detail)
-            : OperationMessages.DeleteMessage(row.Description, row.DateText, row.AmountText);
-        if (!await _confirmDeletion(isTransfer ? "Supprimer le virement" : "Supprimer l'opération", message))
+        var type = row.Operation.Type;
+        var (title, message) = type switch
+        {
+            OperationType.Transfer => ("Supprimer le virement",
+                OperationMessages.DeleteTransferMessage(row.Description, row.DateText, row.AmountText, row.Detail)),
+            OperationType.Adjustment => ("Supprimer l'ajustement",
+                OperationMessages.DeleteAdjustmentMessage(row.Description, row.DateText, row.AmountText)),
+            _ => ("Supprimer l'opération",
+                OperationMessages.DeleteMessage(row.Description, row.DateText, row.AmountText)),
+        };
+        if (!await _confirmDeletion(title, message))
             return;
 
         try

@@ -20,8 +20,17 @@ public static class NameRules
     /// nom vide, nom trop long. Le contrôle des caractères de contrôle porte sur le texte entier, extrémités comprises :
     /// une tabulation ou un saut de ligne en bout de saisie est refusé, pas supprimé en silence.
     /// </summary>
-    public static NameValidation Validate(string? input)
+    public static NameValidation Validate(string? input) => Validate(input, MaxLength);
+
+    /// <summary>
+    /// Même validation avec une longueur maximale différente (par exemple 100 caractères visibles pour la description d'une opération,
+    /// cahier des charges §28, point 37). Les autres règles (NFC, espaces extérieurs, caractères de contrôle) sont identiques.
+    /// </summary>
+    /// <param name="maxLength">Longueur maximale en caractères visibles ; doit être strictement positive.</param>
+    public static NameValidation Validate(string? input, int maxLength)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxLength, 1);
+
         if (input is null)
             return new NameValidation(NameError.Empty, string.Empty);
 
@@ -45,7 +54,7 @@ public static class NameRules
         if (trimmed.Length == 0)
             return new NameValidation(NameError.Empty, string.Empty);
 
-        if (new StringInfo(trimmed).LengthInTextElements > MaxLength)
+        if (new StringInfo(trimmed).LengthInTextElements > maxLength)
             return new NameValidation(NameError.TooLong, string.Empty);
 
         return new NameValidation(NameError.None, trimmed);

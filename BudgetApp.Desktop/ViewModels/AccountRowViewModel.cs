@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Monetary;
 using BudgetApp.Desktop.Controls;
@@ -18,6 +19,7 @@ public partial class AccountRowViewModel : ViewModelBase
     private readonly Action<AccountRowViewModel> _edit;
     private readonly Action<AccountRowViewModel> _toggleArchive;
     private readonly Action<AccountRowViewModel> _delete;
+    private readonly Func<AccountRowViewModel, Task> _adjust;
 
     public AccountRowViewModel(
         Account account,
@@ -25,13 +27,16 @@ public partial class AccountRowViewModel : ViewModelBase
         string typeName,
         Action<AccountRowViewModel> edit,
         Action<AccountRowViewModel> toggleArchive,
-        Action<AccountRowViewModel> delete)
+        Action<AccountRowViewModel> delete,
+        Func<AccountRowViewModel, Task> adjust)
     {
         Account = account;
         TypeName = typeName;
         _edit = edit;
         _toggleArchive = toggleArchive;
         _delete = delete;
+        _adjust = adjust;
+        RealBalance = realBalance;
 
         if (realBalance is not { } balance)
         {
@@ -60,6 +65,14 @@ public partial class AccountRowViewModel : ViewModelBase
     }
 
     public Account Account { get; }
+
+    /// <summary>Le solde réel calculé par <c>Core</c>, ou <c>null</c> s'il dépasse la capacité des montants.</summary>
+    public Money? RealBalance { get; }
+
+    /// <summary>Le bouton « Ajuster le solde » est proposé pour un compte actif : aucune nouvelle opération ne peut concerner un compte archivé (§7.4).</summary>
+    public bool CanAdjust => !IsArchived;
+
+    public string AdjustLabel => "Ajuster le solde du compte " + Account.Name;
 
     public string Name => Account.Name;
 
@@ -101,6 +114,9 @@ public partial class AccountRowViewModel : ViewModelBase
 
     [RelayCommand]
     private void Edit() => _edit(this);
+
+    [RelayCommand]
+    private Task Adjust() => _adjust(this);
 
     [RelayCommand]
     private void ToggleArchive() => _toggleArchive(this);

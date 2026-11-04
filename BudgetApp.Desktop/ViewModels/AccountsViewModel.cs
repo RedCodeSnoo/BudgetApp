@@ -29,6 +29,8 @@ public partial class AccountsViewModel : ViewModelBase, IRefreshablePage
     private readonly Func<string, string, Task<bool>> _confirmDeletion;
     private readonly Func<string, string, string, Task<bool>> _confirmChange;
     private readonly Func<string, string, string, Task<bool>> _confirmAccountDeletion;
+    private readonly Func<OperationFormViewModel, Task<bool>> _openOperationForm;
+    private readonly Func<string, string, Task<bool>> _confirmNegativeBalance;
     private readonly TimeProvider _clock;
 
     public AccountsViewModel(
@@ -40,6 +42,8 @@ public partial class AccountsViewModel : ViewModelBase, IRefreshablePage
         Func<string, string, Task<bool>> confirmDeletion,
         Func<string, string, string, Task<bool>> confirmChange,
         Func<string, string, string, Task<bool>> confirmAccountDeletion,
+        Func<OperationFormViewModel, Task<bool>> openOperationForm,
+        Func<string, string, Task<bool>> confirmNegativeBalance,
         TimeProvider clock)
     {
         _repository = repository;
@@ -50,6 +54,8 @@ public partial class AccountsViewModel : ViewModelBase, IRefreshablePage
         _confirmDeletion = confirmDeletion;
         _confirmChange = confirmChange;
         _confirmAccountDeletion = confirmAccountDeletion;
+        _openOperationForm = openOperationForm;
+        _confirmNegativeBalance = confirmNegativeBalance;
         _clock = clock;
 
         Refresh();
@@ -113,7 +119,7 @@ public partial class AccountsViewModel : ViewModelBase, IRefreshablePage
         var today = Today();
         var balances = accounts.ToDictionary(account => account.Id, account => RealBalance(account, operations, today));
         var rows = accounts
-            .Select(account => new AccountRowViewModel(account, balances[account.Id], typeNames.GetValueOrDefault(account.TypeId, string.Empty), row => _ = EditAsync(row), row => _ = ToggleArchiveAsync(row), row => _ = DeleteAccountAsync(row)))
+            .Select(account => new AccountRowViewModel(account, balances[account.Id], typeNames.GetValueOrDefault(account.TypeId, string.Empty), row => _ = EditAsync(row), row => _ = ToggleArchiveAsync(row), row => _ = DeleteAccountAsync(row), AdjustAsync))
             .ToList();
         ActiveRows = rows.Where(row => !row.IsArchived).ToList();
         ArchivedRows = rows.Where(row => row.IsArchived).ToList();
@@ -212,6 +218,17 @@ public partial class AccountsViewModel : ViewModelBase, IRefreshablePage
         }
 
         if (await _openForm(form))
+            Refresh();
+    }
+
+    /// <summary>
+    /// Ouvre le formulaire d'ajustement du solde du compte (type et compte imposés, solde constaté prérempli avec le solde réel actuel).
+    /// L'ajustement est créé par le formulaire, avec les règles de la page Opérations ; la page se relit ensuite.
+    /// </summary>
+    private async Task AdjustAsync(AccountRowViewModel row)
+    {
+        var form = OperationFormViewModel.ForAdjustment(_operations, row.Account, row.RealBalance, Today, _showMessage, _confirmNegativeBalance);
+        if (await _openOperationForm(form))
             Refresh();
     }
 

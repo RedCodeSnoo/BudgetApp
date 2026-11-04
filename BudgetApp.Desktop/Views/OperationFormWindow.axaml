@@ -106,7 +106,7 @@
                     <TextBlock Text="{Binding AccountLabel}" FontWeight="SemiBold" />
                     <ComboBox ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}"
                               ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch"
-                              AutomationProperties.Name="Compte" />
+                              IsEnabled="{Binding IsAccountEditable}" AutomationProperties.Name="Compte" />
                     <TextBlock Text="{Binding AccountError}" IsVisible="{Binding HasAccountError}" TextWrapping="Wrap"
                                Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
                 </StackPanel>

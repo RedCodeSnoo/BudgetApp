@@ -32,6 +32,7 @@ public partial class OperationFormViewModel : ViewModelBase
     private readonly Func<DateOnly> _today;
     private readonly Func<string, string, Task> _showMessage;
     private readonly Func<string, string, Task<bool>> _confirm;
+    private readonly bool _isAccountFixed;
     private OperationType _type;
 
     private OperationFormViewModel(
@@ -41,7 +42,9 @@ public partial class OperationFormViewModel : ViewModelBase
         Operation? editing,
         Func<DateOnly> today,
         Func<string, string, Task> showMessage,
-        Func<string, string, Task<bool>> confirm)
+        Func<string, string, Task<bool>> confirm,
+        Account? fixedAccount = null,
+        Money? startingBalance = null)
     {
         _repository = repository;
         _categories = categories;
@@ -49,6 +52,7 @@ public partial class OperationFormViewModel : ViewModelBase
         _today = today;
         _showMessage = showMessage;
         _confirm = confirm;
+        _isAccountFixed = fixedAccount is not null;
 
         AccountChoices = accounts
             .Where(account => account.State == AccountState.Active)
@@ -56,7 +60,11 @@ public partial class OperationFormViewModel : ViewModelBase
             .ToList();
 
         var options = new List<OperationTypeOptionViewModel>();
-        if (editing is null)
+        if (fixedAccount is not null)
+        {
+            // Ajustement du solde d'un compte depuis la page Comptes : ni choix de type, ni choix de compte.
+        }
+        else if (editing is null)
         {
             options.Add(new OperationTypeOptionViewModel(OperationType.Expense, "Dépense", SelectType));
             options.Add(new OperationTypeOptionViewModel(OperationType.Income, "Revenu", SelectType));
@@ -74,7 +82,16 @@ public partial class OperationFormViewModel : ViewModelBase
 
         TypeOptions = options;
 
-        if (editing is null)
+        if (fixedAccount is not null)
+        {
+            Title = $"Ajuster le solde de « {fixedAccount.Name} »";
+            _type = OperationType.Adjustment;
+            DateText = FrenchDate.Format(today());
+            AmountText = startingBalance is { } balance ? MoneyFormatter.Format(balance) : string.Empty;
+            Description = OperationMessages.DefaultAdjustmentDescription;
+            SelectedAccount = AccountChoices.FirstOrDefault();
+        }
+        else if (editing is null)
         {
             Title = "Nouvelle opération";
             _type = OperationType.Expense;
@@ -129,6 +146,23 @@ public partial class OperationFormViewModel : ViewModelBase
         Func<string, string, Task<bool>> confirm) =>
         new(repository, accounts, categories, null, today, showMessage, confirm);
 
+    /// <summary>
+    /// Formulaire d'ajustement du solde d'un compte, lancé depuis la page Comptes : le type et le compte sont imposés, le solde constaté est
+    /// prérempli avec <paramref name="currentBalance"/> (le solde réel actuel, vide s'il n'est pas calculable) et la date vaut aujourd'hui.
+    /// Les règles sont celles d'un ajustement créé depuis la page Opérations.
+    /// </summary>
+    public static OperationFormViewModel ForAdjustment(
+        OperationRepository repository,
+        Account account,
+        Money? currentBalance,
+        Func<DateOnly> today,
+        Func<string, string, Task> showMessage,
+        Func<string, string, Task<bool>> confirm)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return new(repository, [account], [], null, today, showMessage, confirm, account, currentBalance);
+    }
+
     public static OperationFormViewModel ForEdit(
         OperationRepository repository,
         IReadOnlyList<Account> accounts,
@@ -143,6 +177,9 @@ public partial class OperationFormViewModel : ViewModelBase
     }
 
     public string Title { get; }
+
+    /// <summary>Faux quand le compte est imposé (ajustement lancé depuis la page Comptes) : la liste des comptes est alors désactivée.</summary>
+    public bool IsAccountEditable => !_isAccountFixed;
 
     public IReadOnlyList<OperationTypeOptionViewModel> TypeOptions { get; }
 

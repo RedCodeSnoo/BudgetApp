@@ -20,6 +20,8 @@ public class NavigationRefreshTests
             log.Confirm,
             (title, message, label) => Task.FromResult(false),
             (title, message, name) => Task.FromResult(false),
+            log.OpenForm,
+            log.Confirm,
             clock);
         var categories = new CategoriesViewModel(db.Categories, db.Operations, _ => Task.FromResult(false), log.ShowMessage, log.Confirm);
         var operations = log.NewOperationsPage(db);

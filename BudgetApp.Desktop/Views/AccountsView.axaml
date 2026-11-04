@@ -39,6 +39,10 @@
                                 ToolTip.Tip="Modifier" AutomationProperties.Name="{Binding EditLabel}">
                             <controls:Icon Kind="pencil" />
                         </Button>
+                        <Button Classes="icon-action" Command="{Binding AdjustCommand}" IsVisible="{Binding CanAdjust}"
+                                ToolTip.Tip="Ajuster le solde" AutomationProperties.Name="{Binding AdjustLabel}">
+                            <controls:Icon Kind="coins" />
+                        </Button>
                         <Button Classes="icon-action" Command="{Binding ToggleArchiveCommand}"
                                 ToolTip.Tip="{Binding ToggleArchiveTip}" AutomationProperties.Name="{Binding ToggleArchiveLabel}">
                             <controls:Icon Kind="{Binding ToggleArchiveIcon}" />

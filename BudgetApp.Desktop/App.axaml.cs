@@ -73,6 +73,8 @@ public partial class App : Application
                 (title, message) => dialogs.ConfirmAsync(title, message, "Supprimer", confirmIsDefault: false, isDestructive: true),
                 (title, message, confirmLabel) => dialogs.ConfirmAsync(title, message, confirmLabel),
                 (title, message, accountName) => dialogs.ConfirmAccountDeletionAsync(title, message, accountName),
+                dialogs.ShowOperationFormAsync,
+                (title, message) => dialogs.ConfirmAsync(title, message, "Enregistrer quand même", confirmIsDefault: false),
                 TimeProvider.System);
             var operations = new OperationsViewModel(
                 operationRepository,

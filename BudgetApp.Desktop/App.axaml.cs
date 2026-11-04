@@ -59,7 +59,13 @@ public partial class App : Application
 
             var window = new MainWindow();
             var dialogs = new DialogService(window);
-            var accounts = new AccountsViewModel(repository, dialogs.ShowAccountFormAsync, (title, message) => dialogs.ShowMessageAsync(title, message), TimeProvider.System);
+            var accounts = new AccountsViewModel(
+                repository,
+                dialogs.ShowAccountFormAsync,
+                dialogs.ShowTypeFormAsync,
+                (title, message) => dialogs.ShowMessageAsync(title, message),
+                (title, message) => dialogs.ConfirmAsync(title, message, "Supprimer", confirmIsDefault: false, isDestructive: true),
+                TimeProvider.System);
             var viewModel = new MainViewModel(settings, () => TrySave(store, settings), accounts);
             window.DataContext = viewModel;
             window.ApplySettings(settings);

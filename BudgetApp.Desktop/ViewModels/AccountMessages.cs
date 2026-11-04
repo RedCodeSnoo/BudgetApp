@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Monetary;
 
@@ -11,6 +13,26 @@ internal static class AccountMessages
     public const string TypeNotFound = "Ce type n'existe plus. Choisissez-en un autre.";
     public const string NewTypeDuplicate = "Ce type existe déjà : choisissez-le dans la liste.";
     public const string InitialBalanceLocked = "Le solde initial d'un compte archivé ne peut pas être modifié.";
+    public const string DuplicateTypeName = "Ce nom est déjà utilisé par un autre type.";
+
+    /// <summary>Refus du nom dans la fenêtre « Nouveau type » ou « Renommer le type ».</summary>
+    public static string ForTypeFormName(NameError error) => error switch
+    {
+        NameError.InvalidText => "Le nom contient des caractères non valides.",
+        NameError.ControlCharacter => "Le nom ne peut contenir ni tabulation ni saut de ligne.",
+        NameError.Empty => "Saisissez un nom de type.",
+        NameError.TooLong => $"Le nom ne peut pas dépasser {NameRules.MaxLength} caractères.",
+        _ => "Le nom n'est pas valide.",
+    };
+
+    /// <summary>Message affiché quand la suppression d'un type est refusée parce que des comptes, actifs ou archivés, l'utilisent.</summary>
+    public static string TypeInUse(string typeName, IEnumerable<Account> accounts)
+    {
+        var names = string.Join(", ", accounts
+            .OrderBy(account => account, AccountOrdering.Instance)
+            .Select(account => account.State == AccountState.Archived ? account.Name + " (archivé)" : account.Name));
+        return $"Le type « {typeName} » est utilisé par : {names}. Changez leur type ou supprimez-les avant de supprimer ce type.";
+    }
 
     public static string For(AccountError error) => error switch
     {

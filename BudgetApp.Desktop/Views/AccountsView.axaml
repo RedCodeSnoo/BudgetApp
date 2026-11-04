@@ -42,6 +42,27 @@
                 </Grid>
             </Border>
         </DataTemplate>
+
+        <!-- Une ligne de la section « Types de comptes » : nom, nombre de comptes, renommer, supprimer. -->
+        <DataTemplate x:Key="TypeRowTemplate" x:DataType="vm:TypeRowViewModel">
+            <Border Padding="0,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="14">
+                    <controls:Icon Kind="tag" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Classes="secondary" Text="{Binding AccountCountText}" VerticalAlignment="Center" />
+                    <Button Grid.Column="3" Classes="icon-action" VerticalAlignment="Center"
+                            Command="{Binding RenameCommand}"
+                            ToolTip.Tip="Renommer" AutomationProperties.Name="{Binding RenameLabel}">
+                        <controls:Icon Kind="pencil" />
+                    </Button>
+                    <Button Grid.Column="4" Classes="icon-action" VerticalAlignment="Center"
+                            Command="{Binding DeleteCommand}"
+                            ToolTip.Tip="Supprimer" AutomationProperties.Name="{Binding DeleteLabel}">
+                        <controls:Icon Kind="trash" />
+                    </Button>
+                </Grid>
+            </Border>
+        </DataTemplate>
     </UserControl.Resources>
 
     <StackPanel Spacing="24">
@@ -96,6 +117,25 @@
                 <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Margin="0,2,0,4"
                            Text="Ils restent consultables mais ne comptent pas dans le patrimoine total." />
                 <ItemsControl ItemsSource="{Binding ArchivedRows}" ItemTemplate="{StaticResource AccountRowTemplate}" />
+            </StackPanel>
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding HasTypes}">
+            <StackPanel>
+                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Classes="section-title" Text="Types de comptes" />
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}"
+                                   Text="Un type utilisé par un compte, même archivé, ne peut pas être supprimé." />
+                    </StackPanel>
+                    <Button Grid.Column="1" Command="{Binding NewTypeCommand}" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:Icon Kind="plus" Width="18" Height="18" />
+                            <TextBlock Text="Nouveau type" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding TypeRows}" ItemTemplate="{StaticResource TypeRowTemplate}" />
             </StackPanel>
         </Border>
     </StackPanel>

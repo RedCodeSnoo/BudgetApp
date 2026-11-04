@@ -1,0 +1,32 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        x:Class="BudgetApp.Desktop.Views.TypeFormWindow"
+        x:DataType="vm:TypeFormViewModel"
+        Title="{Binding Title}"
+        Width="460"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        FontSize="{DynamicResource FontSizeBody}"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+
+    <!-- Création ou renommage d'un type de compte. Entrée = Enregistrer, Échap = Annuler. -->
+    <StackPanel Margin="28" Spacing="18">
+        <TextBlock Classes="section-title" Text="{Binding Title}" />
+
+        <StackPanel Spacing="6">
+            <TextBlock Text="Nom du type" FontWeight="SemiBold" />
+            <TextBox x:Name="NameBox" Text="{Binding Name}" AutomationProperties.Name="Nom du type" />
+            <TextBlock Text="{Binding NameError}" IsVisible="{Binding HasNameError}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+            <Button Content="Annuler" Command="{Binding CancelCommand}" IsCancel="True" />
+            <Button Content="Enregistrer" Command="{Binding SaveCommand}" IsDefault="True" Classes="accent" />
+        </StackPanel>
+    </StackPanel>
+</Window>

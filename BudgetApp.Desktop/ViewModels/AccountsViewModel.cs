@@ -21,18 +21,24 @@ public partial class AccountsViewModel : ViewModelBase
 {
     private readonly AccountRepository _repository;
     private readonly Func<AccountFormViewModel, Task<bool>> _openForm;
+    private readonly Func<TypeFormViewModel, Task<bool>> _openTypeForm;
     private readonly Func<string, string, Task> _showMessage;
+    private readonly Func<string, string, Task<bool>> _confirmDeletion;
     private readonly TimeProvider _clock;
 
     public AccountsViewModel(
         AccountRepository repository,
         Func<AccountFormViewModel, Task<bool>> openForm,
+        Func<TypeFormViewModel, Task<bool>> openTypeForm,
         Func<string, string, Task> showMessage,
+        Func<string, string, Task<bool>> confirmDeletion,
         TimeProvider clock)
     {
         _repository = repository;
         _openForm = openForm;
+        _openTypeForm = openTypeForm;
         _showMessage = showMessage;
+        _confirmDeletion = confirmDeletion;
         _clock = clock;
 
         Refresh();
@@ -65,14 +71,24 @@ public partial class AccountsViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool HasArchived { get; set; }
 
+    /// <summary>Les types de comptes, dans l'ordre du dépôt, avec le nombre de comptes qui les utilisent.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<TypeRowViewModel> TypeRows { get; set; } = [];
+
+    /// <summary>La section « Types de comptes » n'apparaît que s'il existe au moins un type.</summary>
+    [ObservableProperty]
+    public partial bool HasTypes { get; set; }
+
     /// <summary>Relit les comptes dans la base et reconstruit la page.</summary>
     public void Refresh()
     {
         IReadOnlyList<Account> accounts;
+        IReadOnlyList<AccountType> types;
         Dictionary<long, string> typeNames;
         try
         {
-            typeNames = _repository.GetTypes().ToDictionary(type => type.Id, type => type.Name);
+            types = _repository.GetTypes();
+            typeNames = types.ToDictionary(type => type.Id, type => type.Name);
             accounts = _repository.GetAccounts();
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
@@ -92,6 +108,11 @@ public partial class AccountsViewModel : ViewModelBase
         IsEmpty = rows.Count == 0;
         HasAccounts = rows.Count > 0;
         HasArchived = ArchivedRows.Count > 0;
+
+        TypeRows = types
+            .Select(type => new TypeRowViewModel(type, AccountTypeUsage.GetBlockingAccounts(type.Id, accounts).Count, RenameTypeAsync, DeleteTypeAsync))
+            .ToList();
+        HasTypes = types.Count > 0;
 
         BuildTotal(accounts);
     }
@@ -124,6 +145,8 @@ public partial class AccountsViewModel : ViewModelBase
         IsEmpty = false;
         HasAccounts = false;
         HasArchived = false;
+        TypeRows = [];
+        HasTypes = false;
     }
 
     [RelayCommand]
@@ -159,6 +182,50 @@ public partial class AccountsViewModel : ViewModelBase
 
         if (await _openForm(form))
             Refresh();
+    }
+
+    [RelayCommand]
+    private async Task NewTypeAsync()
+    {
+        if (await _openTypeForm(TypeFormViewModel.ForCreate(_repository, _showMessage)))
+            Refresh();
+    }
+
+    private async Task RenameTypeAsync(TypeRowViewModel row)
+    {
+        if (await _openTypeForm(TypeFormViewModel.ForRename(_repository, row.Type, _showMessage)))
+            Refresh();
+    }
+
+    /// <summary>
+    /// Supprime un type inutilisé après confirmation. Un type utilisé par un compte, actif ou archivé, n'est jamais supprimé :
+    /// un message présente les comptes concernés. Une panne de stockage est annoncée sans rien modifier.
+    /// </summary>
+    private async Task DeleteTypeAsync(TypeRowViewModel row)
+    {
+        try
+        {
+            var blocking = AccountTypeUsage.GetBlockingAccounts(row.Type.Id, _repository.GetAccounts());
+            if (blocking.Count > 0)
+            {
+                await _showMessage("Type utilisé", AccountMessages.TypeInUse(row.Name, blocking));
+                return;
+            }
+
+            if (!await _confirmDeletion("Supprimer le type", $"Le type « {row.Name} » ne sera plus proposé. Aucun compte ne l'utilise."))
+                return;
+
+            var result = _repository.DeleteType(row.Type.Id);
+            if (result.Status == TypeDeleteStatus.InUse)
+                await _showMessage("Type utilisé", AccountMessages.TypeInUse(row.Name, result.BlockingAccounts));
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            await _showMessage("Type non supprimé", "Le type n'a pas pu être supprimé. Rien n'a été modifié.");
+            return;
+        }
+
+        Refresh();
     }
 
     private DateOnly Today() => DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);

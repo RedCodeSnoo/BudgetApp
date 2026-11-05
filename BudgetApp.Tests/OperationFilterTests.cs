@@ -233,6 +233,36 @@ public class OperationFilterTests
     }
 
     [Fact]
+    public void Une_periode_inversee_est_signalee_comme_vide_et_une_periode_valide_ou_incomplete_non()
+    {
+        var jan = new DateOnly(2026, 1, 1);
+        var dec = new DateOnly(2026, 12, 31);
+
+        Assert.True(new OperationFilter(From: dec, To: jan).HasEmptyDateRange);
+        Assert.False(new OperationFilter(From: jan, To: dec).HasEmptyDateRange);
+        Assert.False(new OperationFilter(From: jan, To: jan).HasEmptyDateRange);
+        Assert.False(new OperationFilter(From: dec).HasEmptyDateRange);
+        Assert.False(new OperationFilter(To: jan).HasEmptyDateRange);
+        Assert.False(OperationFilter.None.HasEmptyDateRange);
+    }
+
+    [Fact]
+    public void Une_plage_de_montants_inversee_est_signalee_comme_vide_en_valeur_absolue()
+    {
+        Assert.True(new OperationFilter(MinAmount: Money.FromCents(2000), MaxAmount: Money.FromCents(1000)).HasEmptyAmountRange);
+        Assert.False(new OperationFilter(MinAmount: Money.FromCents(1000), MaxAmount: Money.FromCents(2000)).HasEmptyAmountRange);
+        Assert.False(new OperationFilter(MinAmount: Money.FromCents(1000), MaxAmount: Money.FromCents(1000)).HasEmptyAmountRange);
+        Assert.False(new OperationFilter(MinAmount: Money.FromCents(1000)).HasEmptyAmountRange);
+        Assert.False(new OperationFilter(MaxAmount: Money.FromCents(1000)).HasEmptyAmountRange);
+        // Comparées en valeur absolue : −5,00 € (5,00 €) est inférieur à 10,00 €.
+        Assert.True(new OperationFilter(MinAmount: Money.FromCents(1000), MaxAmount: Money.FromCents(-500)).HasEmptyAmountRange);
+        Assert.True(new OperationFilter(MinAmount: Money.FromCents(-1000), MaxAmount: Money.FromCents(500)).HasEmptyAmountRange);
+        Assert.False(new OperationFilter(MinAmount: Money.FromCents(-500), MaxAmount: Money.FromCents(1000)).HasEmptyAmountRange);
+        Assert.True(new OperationFilter(MinAmount: Money.FromCents(long.MinValue), MaxAmount: Money.FromCents(long.MaxValue)).HasEmptyAmountRange);
+        Assert.False(OperationFilter.None.HasEmptyAmountRange);
+    }
+
+    [Fact]
     public void Un_argument_nul_leve_une_exception()
     {
         Assert.Throws<ArgumentNullException>(() => OperationFilter.None.Apply(null!, Accounts, Categories));

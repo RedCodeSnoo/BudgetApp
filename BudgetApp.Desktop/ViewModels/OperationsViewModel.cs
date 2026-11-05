@@ -332,11 +332,6 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
         var min = ParseAmount(MinText, "Montant minimum", messages);
         var max = ParseAmount(MaxText, "Montant maximum", messages);
 
-        if (from is { } start && to is { } end && end < start)
-            messages.Add("La date de fin précède la date de début : aucune opération ne correspond.");
-        if (min is { } low && max is { } high && Int128.Abs(high.Cents) < Int128.Abs(low.Cents))
-            messages.Add("Le montant maximum est inférieur au montant minimum : aucune opération ne correspond.");
-
         var filter = new OperationFilter(
             SelectedType?.Type,
             SelectedAccount?.Id,
@@ -347,6 +342,12 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
             min,
             max,
             SearchText);
+
+        // Les plages vides sont décidées par Core ; ici, seulement le texte.
+        if (filter.HasEmptyDateRange)
+            messages.Add("La date de fin précède la date de début : aucune opération ne correspond.");
+        if (filter.HasEmptyAmountRange)
+            messages.Add("Le montant maximum est inférieur au montant minimum : aucune opération ne correspond.");
 
         _matching = filter.Apply(_all, _accountNames, _categoryNames);
         _shown = PageSize;

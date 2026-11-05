@@ -39,6 +39,13 @@ public sealed record OperationFilter(
         || From is not null || To is not null || MinAmount is not null || MaxAmount is not null
         || !string.IsNullOrWhiteSpace(Text);
 
+    /// <summary>Vrai si la date de fin précède la date de début : aucune opération ne peut correspondre.</summary>
+    public bool HasEmptyDateRange => From is { } from && To is { } to && to < from;
+
+    /// <summary>Vrai si le montant maximum est inférieur au montant minimum (en valeur absolue, comme le filtre) : aucune opération ne peut correspondre.</summary>
+    public bool HasEmptyAmountRange =>
+        MinAmount is { } min && MaxAmount is { } max && Int128.Abs((Int128)max.Cents) < Int128.Abs((Int128)min.Cents);
+
     /// <summary>
     /// Les opérations qui satisfont le filtre, dans l'ordre reçu.
     /// </summary>

@@ -101,7 +101,16 @@ public partial class App : Application
                 dialogs.ShowBudgetFormAsync,
                 (title, message) => dialogs.ShowMessageAsync(title, message),
                 (title, message) => dialogs.ConfirmAsync(title, message, "Confirmer", confirmIsDefault: false));
-            var pages = new MainPages(Budgets: budgets);
+            var home = new HomeViewModel(
+                repository,
+                operationRepository,
+                categoryRepository,
+                budgetRepository,
+                TimeProvider.System,
+                dialogs.ShowOperationFormAsync,
+                (title, message) => dialogs.ShowMessageAsync(title, message),
+                (title, message) => dialogs.ConfirmAsync(title, message, "Enregistrer quand même", confirmIsDefault: false));
+            var pages = new MainPages(Dashboard: home, Budgets: budgets);
             var viewModel = new MainViewModel(settings, () => TrySave(store, settings), accounts, categories, operations, pages);
             window.DataContext = viewModel;
             window.ApplySettings(settings);

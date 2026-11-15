@@ -26,5 +26,5 @@ internal static class CategoryMessages
     };
 
     public static string DeleteMessage(string name) =>
-        $"La catégorie « {name} » sera supprimée. Les opérations qui l'utilisent resteront, mais sans catégorie.";
+        $"La catégorie « {name} » sera supprimée. Les opérations qui l'utilisent resteront, mais sans catégorie ; ses budgets éventuels, historique compris, seront supprimés.";
 }

@@ -10,6 +10,7 @@ using BudgetApp.Desktop.Startup;
 using BudgetApp.Desktop.ViewModels;
 using BudgetApp.Desktop.Views;
 using BudgetApp.Infrastructure.Accounts;
+using BudgetApp.Infrastructure.Budgets;
 using BudgetApp.Infrastructure.Categories;
 using BudgetApp.Infrastructure.Operations;
 using BudgetApp.Infrastructure.Persistence;
@@ -61,6 +62,7 @@ public partial class App : Application
             var repository = new AccountRepository(database);
             var categoryRepository = new CategoryRepository(database);
             var operationRepository = new OperationRepository(database);
+            var budgetRepository = new BudgetRepository(database);
 
             var window = new MainWindow();
             var dialogs = new DialogService(window);
@@ -91,7 +93,16 @@ public partial class App : Application
                 dialogs.ShowCategoryFormAsync,
                 (title, message) => dialogs.ShowMessageAsync(title, message),
                 (title, message) => dialogs.ConfirmAsync(title, message, "Supprimer", confirmIsDefault: false, isDestructive: true));
-            var viewModel = new MainViewModel(settings, () => TrySave(store, settings), accounts, categories, operations);
+            var budgets = new BudgetsViewModel(
+                budgetRepository,
+                categoryRepository,
+                operationRepository,
+                TimeProvider.System,
+                dialogs.ShowBudgetFormAsync,
+                (title, message) => dialogs.ShowMessageAsync(title, message),
+                (title, message) => dialogs.ConfirmAsync(title, message, "Confirmer", confirmIsDefault: false));
+            var pages = new MainPages(Budgets: budgets);
+            var viewModel = new MainViewModel(settings, () => TrySave(store, settings), accounts, categories, operations, pages);
             window.DataContext = viewModel;
             window.ApplySettings(settings);
 

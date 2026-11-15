@@ -70,6 +70,23 @@ public class NavigationRefreshTests
     }
 
     [Fact]
+    public void Avec_toutes_les_pages_la_navigation_suit_l_ordre_complet_du_paragraphe_19()
+    {
+        using var db = new OperationsDatabase();
+        var (_, accounts, operations) = Build(db);
+        var categories = new CategoriesViewModel(db.Categories, db.Operations, _ => Task.FromResult(false), (t, m) => Task.CompletedTask, (t, m) => Task.FromResult(false));
+        var pages = new MainPages(new DashboardViewModel(), new DashboardViewModel(), new DashboardViewModel(), new DashboardViewModel(),
+            new DashboardViewModel(), new DashboardViewModel(), new DashboardViewModel());
+
+        var main = new MainViewModel(new AppSettings(), () => { }, accounts, categories, operations, pages);
+
+        Assert.Equal(
+            ["Tableau de bord", "Opérations", "Opérations récurrentes", "Comptes", "Épargne", "Budgets", "Économies budgétaires",
+             "Prévisions et cash flow", "Statistiques", "Catégories", "Paramètres"],
+            main.Items.Select(item => item.Title));
+    }
+
+    [Fact]
     public void L_apercu_du_concepteur_n_ajoute_aucune_page_de_donnees()
     {
         var main = new MainViewModel();

@@ -1,0 +1,35 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        x:Class="BudgetApp.Desktop.Views.BudgetFormWindow"
+        x:DataType="vm:BudgetFormViewModel"
+        Title="{Binding Title}"
+        Width="480"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        FontSize="{DynamicResource FontSizeBody}"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <!-- Formulaire modal du budget d'une catégorie. Entrée = Enregistrer, Échap = Annuler. -->
+    <StackPanel Margin="28" Spacing="16">
+        <TextBlock Classes="page-title" Text="{Binding Title}" TextWrapping="Wrap" />
+        <TextBlock Classes="secondary" Text="{Binding SpentText}" TextWrapping="Wrap" />
+        <StackPanel Spacing="6">
+            <TextBlock Text="Montant du budget" FontWeight="SemiBold" />
+            <TextBox x:Name="AmountBox" Text="{Binding AmountText}" PlaceholderText="0,00" AutomationProperties.Name="Montant du budget" />
+            <TextBlock Text="{Binding AmountError}" IsVisible="{Binding HasAmountError}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+        </StackPanel>
+        <Border IsVisible="{Binding HasEffect}" Padding="10,8" CornerRadius="8" Background="{DynamicResource AccentSoftBrush}">
+            <TextBlock Text="{Binding EffectText}" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeCaption}" />
+        </Border>
+        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                   Text="Le montant s'applique à la période en cours et aux suivantes ; les périodes passées gardent leur budget." />
+        <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+            <Button Content="Annuler" Command="{Binding CancelCommand}" IsCancel="True" />
+            <Button Content="Enregistrer" Command="{Binding SaveCommand}" IsDefault="True" Classes="accent" />
+        </StackPanel>
+    </StackPanel>
+</Window>

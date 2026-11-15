@@ -1,0 +1,86 @@
+using System;
+using System.Threading.Tasks;
+using BudgetApp.Core.Budgets;
+using BudgetApp.Core.Categories;
+using BudgetApp.Core.Monetary;
+using CommunityToolkit.Mvvm.Input;
+
+namespace BudgetApp.Desktop.ViewModels;
+
+/// <summary>
+/// Une ligne de la page Budgets : catégorie, budget, dépenses, reste, consommation et état. L'état est toujours écrit (« Respecté », « Dépassé »,
+/// « Sans budget ») : la couleur ne le porte jamais seule (§12.3). Les calculs viennent de <c>Core</c> (<see cref="BudgetOverview"/>).
+/// </summary>
+public sealed partial class BudgetRowViewModel : ViewModelBase
+{
+    private readonly Func<BudgetRowViewModel, Task> _edit;
+    private readonly Func<BudgetRowViewModel, Task> _remove;
+
+    public BudgetRowViewModel(BudgetLine line, bool canEdit, Func<BudgetRowViewModel, Task> edit, Func<BudgetRowViewModel, Task> remove)
+    {
+        Line = line;
+        CanEdit = canEdit;
+        _edit = edit;
+        _remove = remove;
+
+        Name = line.Category.State == CategoryState.Inactive ? line.Category.Name + " (inactive)" : line.Category.Name;
+        SpentText = MoneyFormatter.Format(line.Spent);
+        if (line.Status is { } status)
+        {
+            BudgetText = MoneyFormatter.Format(status.Budget);
+            RemainingText = MoneyFormatter.Format(status.Remaining);
+            PercentText = status.PercentTenths is { } tenths ? PercentFormatter.FormatTenths(tenths) : "—";
+            IsExceeded = status.State == BudgetState.Exceeded;
+            StateText = IsExceeded ? "Dépassé" : "Respecté";
+            // Barre de consommation, plafonnée à 100 % pour l'affichage ; le dépassement est dit par le texte et le reste négatif.
+            Progress = status.PercentTenths is { } value ? Math.Clamp(value / 10.0, 0, 100) : (IsExceeded ? 100 : 0);
+        }
+        else
+        {
+            BudgetText = "Aucun budget";
+            RemainingText = string.Empty;
+            PercentText = string.Empty;
+            StateText = "Sans budget";
+        }
+    }
+
+    public BudgetLine Line { get; }
+
+    public string Name { get; }
+
+    public string BudgetText { get; }
+
+    public string SpentText { get; }
+
+    public string RemainingText { get; }
+
+    public string PercentText { get; }
+
+    public string StateText { get; }
+
+    public bool HasBudget => Line.Status is not null;
+
+    public bool IsExceeded { get; }
+
+    public bool IsRespected => HasBudget && !IsExceeded;
+
+    /// <summary>Consommation pour la barre (0 à 100) ; présentation seulement.</summary>
+    public double Progress { get; }
+
+    /// <summary>Le budget se définit ou se modifie pour la période en cours et les suivantes (pas pour une période passée).</summary>
+    public bool CanEdit { get; }
+
+    public bool CanRemove => CanEdit && HasBudget;
+
+    public string EditText => HasBudget ? "Modifier" : "Définir un budget";
+
+    public string EditLabel => (HasBudget ? "Modifier le budget de " : "Définir un budget pour ") + Line.Category.Name;
+
+    public string RemoveLabel => "Supprimer le budget de " + Line.Category.Name;
+
+    [RelayCommand]
+    private Task Edit() => _edit(this);
+
+    [RelayCommand]
+    private Task Remove() => _remove(this);
+}

@@ -19,6 +19,9 @@ namespace BudgetApp.Infrastructure.Persistence.Migrations;
 /// La migration 3 crée les opérations (phase 7) : un virement est une seule ligne qui relie deux comptes ; la mention « compte supprimé » et les
 /// comptes encore présents sont cohérents par contrainte ; supprimer une catégorie rend ses opérations « sans catégorie » (<c>ON DELETE SET NULL</c>) ;
 /// la base refuse de supprimer un compte dont une opération perdrait son compte sans que le dépôt ait appliqué la règle de <c>Core</c> avant.
+///
+/// La migration 4 crée les budgets (phase 8) : un budget par catégorie et par périodicité (hebdomadaire 0, mensuelle 1), et l'historique de ses
+/// montants (une version par date d'effet ; un montant NULL marque la fin du budget). Supprimer une catégorie supprime ses budgets.
 /// </summary>
 public static class ProductionMigrations
 {
@@ -27,6 +30,7 @@ public static class ProductionMigrations
         new Migration(1, "CreateAccounts", CreateAccountsSql),
         new Migration(2, "CreateCategories", CreateCategoriesSql),
         new Migration(3, "CreateOperations", CreateOperationsSql),
+        new Migration(4, "CreateBudgets", CreateBudgetsSql),
     });
 
     private const string CreateAccountsSql = """
@@ -98,5 +102,22 @@ public static class ProductionMigrations
     CREATE INDEX operations_destination_account ON operations (destination_account_id);
     CREATE INDEX operations_category ON operations (category_id);
     CREATE INDEX operations_date ON operations (operation_date);
+    """;
+
+    private const string CreateBudgetsSql = """
+    CREATE TABLE budgets (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        category_id INTEGER NOT NULL REFERENCES categories (id) ON DELETE CASCADE,
+        period_kind INTEGER NOT NULL CHECK (typeof(period_kind) = 'integer' AND period_kind IN (0, 1)),
+        UNIQUE (category_id, period_kind)
+    );
+
+    CREATE TABLE budget_versions (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        budget_id      INTEGER NOT NULL REFERENCES budgets (id) ON DELETE CASCADE,
+        effective_from TEXT NOT NULL CHECK (effective_from GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        amount_cents   INTEGER CHECK (amount_cents IS NULL OR (typeof(amount_cents) = 'integer' AND amount_cents >= 0)),
+        UNIQUE (budget_id, effective_from)
+    );
     """;
 }

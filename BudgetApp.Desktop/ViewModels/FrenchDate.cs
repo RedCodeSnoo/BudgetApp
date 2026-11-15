@@ -17,4 +17,29 @@ internal static class FrenchDate
     }
 
     public static string Format(DateOnly date) => date.ToString("dd/MM/yyyy", French);
+
+    /// <summary>« novembre 2026 ».</summary>
+    public static string MonthYear(DateOnly date) => date.ToString("MMMM yyyy", French);
+
+    /// <summary>« Novembre 2026 » (majuscule initiale, pour un titre).</summary>
+    public static string MonthYearTitle(DateOnly date)
+    {
+        var text = MonthYear(date);
+        return char.ToUpper(text[0], French) + text[1..];
+    }
+
+    /// <summary>« 4 novembre 2026 ».</summary>
+    public static string Long(DateOnly date) => date.ToString("d MMMM yyyy", French);
+
+    /// <summary>
+    /// Une période au format long : « du 2 au 8 novembre 2026 », « du 30 novembre au 6 décembre 2026 » ou « du 28 décembre 2026 au 3 janvier 2027 ».
+    /// </summary>
+    public static string Range(DateOnly start, DateOnly end)
+    {
+        if (start.Year != end.Year)
+            return $"du {Long(start)} au {Long(end)}";
+        if (start.Month != end.Month)
+            return $"du {start.ToString("d MMMM", French)} au {Long(end)}";
+        return $"du {start.Day} au {Long(end)}";
+    }
 }

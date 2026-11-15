@@ -1,0 +1,122 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             x:Class="BudgetApp.Desktop.Views.BudgetsView"
+             x:DataType="vm:BudgetsViewModel">
+    <UserControl.Resources>
+        <!-- Une ligne : catégorie, état écrit, budget, dépenses, reste, consommation (barre), actions. -->
+        <DataTemplate x:Key="BudgetRowTemplate" x:DataType="vm:BudgetRowViewModel">
+            <Border Padding="0,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
+                <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="6">
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                        <Border Padding="8,1" CornerRadius="10" VerticalAlignment="Center"
+                                Background="{DynamicResource NavHoverBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+                                IsVisible="{Binding !HasBudget}">
+                            <TextBlock Text="{Binding StateText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Border>
+                        <Border Padding="8,1" CornerRadius="10" VerticalAlignment="Center" Background="{DynamicResource DangerBackgroundBrush}"
+                                IsVisible="{Binding IsExceeded}">
+                            <TextBlock Text="{Binding StateText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerTextBrush}" />
+                        </Border>
+                        <Border Padding="8,1" CornerRadius="10" VerticalAlignment="Center" Background="{DynamicResource AccentSoftBrush}"
+                                IsVisible="{Binding IsRespected}">
+                            <TextBlock Text="{Binding StateText}" FontSize="{DynamicResource FontSizeCaption}" />
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock HorizontalAlignment="Right" FontWeight="SemiBold">
+                            <Run Text="{Binding SpentText}" />
+                            <Run Text=" / " Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <Run Text="{Binding BudgetText}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </TextBlock>
+                        <TextBlock HorizontalAlignment="Right" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" IsVisible="{Binding HasBudget}">
+                            <Run Text="Reste " />
+                            <Run Text="{Binding RemainingText}" />
+                            <Run Text=" · " />
+                            <Run Text="{Binding PercentText}" />
+                        </TextBlock>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                        <Button Content="{Binding EditText}" Command="{Binding EditCommand}" IsVisible="{Binding CanEdit}"
+                                AutomationProperties.Name="{Binding EditLabel}" />
+                        <Button Classes="icon-action" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}"
+                                ToolTip.Tip="Supprimer le budget" AutomationProperties.Name="{Binding RemoveLabel}">
+                            <controls:Icon Kind="trash" />
+                        </Button>
+                    </StackPanel>
+
+                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="3" Minimum="0" Maximum="100" Value="{Binding Progress}" Height="6"
+                                 IsVisible="{Binding HasBudget}" Classes.exceeded="{Binding IsExceeded}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="ProgressBar.exceeded">
+            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel Spacing="24">
+        <controls:PageHeader Title="Budgets" Subtitle="Comparez vos dépenses réelles à vos budgets hebdomadaires et mensuels" />
+
+        <Border Classes="card" IsVisible="{Binding HasLoadError}">
+            <controls:AlertBadge Level="Danger" Text="{Binding LoadError}" />
+        </Border>
+
+        <Border Classes="card" Padding="0,0,0,8">
+            <StackPanel>
+                <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}" Padding="12,0">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Classes="tab" Classes.selected="{Binding IsMonthly}" Command="{Binding ShowMonthlyCommand}" Content="Mensuels" />
+                        <Button Classes="tab" Classes.selected="{Binding IsWeekly}" Command="{Binding ShowWeeklyCommand}" Content="Hebdomadaires" />
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Margin="20,12,20,0" Spacing="12">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                        <Button Classes="icon-action" Command="{Binding PreviousPeriodCommand}" ToolTip.Tip="Période précédente"
+                                AutomationProperties.Name="Période précédente">
+                            <controls:Icon Kind="chevron-left" />
+                        </Button>
+                        <TextBlock Grid.Column="1" Text="{Binding PeriodText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" />
+                        <Button Grid.Column="2" Content="Période en cours" Command="{Binding CurrentPeriodCommand}" IsVisible="{Binding !IsCurrentPeriod}" />
+                        <Button Grid.Column="3" Classes="icon-action" Command="{Binding NextPeriodCommand}" ToolTip.Tip="Période suivante"
+                                AutomationProperties.Name="Période suivante">
+                            <controls:Icon Kind="chevron-right" />
+                        </Button>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12" IsVisible="{Binding HasRows}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Budgété" />
+                            <TextBlock Text="{Binding BudgetedText}" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Dépensé (avec budget)" />
+                            <TextBlock Text="{Binding SpentWithBudgetText}" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Reste" />
+                            <TextBlock Text="{Binding RemainingText}" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Dépensé (sans budget)" />
+                            <TextBlock Text="{Binding SpentWithoutBudgetText}" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Classes="secondary" IsVisible="{Binding IsEmpty}" TextWrapping="Wrap"
+                               Text="Aucune catégorie de dépense. Créez vos catégories (page Catégories) pour leur donner un budget." />
+
+                    <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource BudgetRowTemplate}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

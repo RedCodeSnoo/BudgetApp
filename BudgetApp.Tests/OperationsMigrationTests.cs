@@ -362,7 +362,7 @@ public class OperationsMigrationTests
         Assert.NotNull(migrated.SafetyCopyPath);
         Assert.True(File.Exists(migrated.SafetyCopyPath));
         using var after = temp.Database.OpenConnection();
-        Assert.Equal(3, after.Scalar<long>("PRAGMA user_version"));
+        Assert.Equal(ProductionMigrations.All.Count, after.Scalar<long>("PRAGMA user_version"));
         Assert.Equal(12345, after.Scalar<long>("SELECT initial_balance_cents FROM accounts WHERE id = 1"));
         Assert.Equal(1, after.Scalar<long>("SELECT count(*) FROM categories"));
         Assert.Equal(0, after.Scalar<long>("SELECT count(*) FROM operations"));

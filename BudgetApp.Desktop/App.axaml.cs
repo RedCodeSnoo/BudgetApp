@@ -1,10 +1,12 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using BudgetApp.Desktop.Dialogs;
 using BudgetApp.Desktop.Startup;
 using BudgetApp.Desktop.ViewModels;
@@ -16,6 +18,7 @@ using BudgetApp.Infrastructure.Categories;
 using BudgetApp.Infrastructure.Operations;
 using BudgetApp.Infrastructure.Persistence;
 using BudgetApp.Infrastructure.Persistence.Migrations;
+using BudgetApp.Infrastructure.Recurrences;
 using BudgetApp.Infrastructure.Settings;
 
 namespace BudgetApp.Desktop;
@@ -64,6 +67,10 @@ public partial class App : Application
             var categoryRepository = new CategoryRepository(database);
             var operationRepository = new OperationRepository(database);
             var budgetRepository = new BudgetRepository(database);
+            var seriesRepository = new SeriesRepository(database);
+
+            // Opérations récurrentes : toutes les échéances dues sont créées au lancement, avant l'affichage (§8.5.3) ; l'utilisateur en est informé.
+            var startupGenerated = GenerateDueSeries(seriesRepository);
 
             var window = new MainWindow();
             var dialogs = new DialogService(window);
@@ -110,8 +117,18 @@ public partial class App : Application
                 TimeProvider.System,
                 dialogs.ShowOperationFormAsync,
                 (title, message) => dialogs.ShowMessageAsync(title, message),
-                (title, message) => dialogs.ConfirmAsync(title, message, "Enregistrer quand même", confirmIsDefault: false));
-            var pages = new MainPages(Dashboard: home, Budgets: budgets);
+                (title, message) => dialogs.ConfirmAsync(title, message, "Enregistrer quand même", confirmIsDefault: false),
+                today => UpcomingSeries(seriesRepository, repository, categoryRepository, today));
+            var recurring = new RecurringViewModel(
+                seriesRepository,
+                repository,
+                categoryRepository,
+                operationRepository,
+                TimeProvider.System,
+                dialogs.ShowSeriesFormAsync,
+                (title, message) => dialogs.ShowMessageAsync(title, message),
+                (title, message) => dialogs.ConfirmAsync(title, message, "Confirmer", confirmIsDefault: false));
+            var pages = new MainPages(Dashboard: home, Recurring: recurring, Budgets: budgets);
             MainViewModel? main = null;
             SettingsViewModel? settingsPage = null;
             var data = new DataManagementViewModel(
@@ -146,6 +163,31 @@ public partial class App : Application
             }, data);
             var viewModel = new MainViewModel(settings, () => TrySave(store, settings), accounts, categories, operations, pages, settingsPage);
             main = viewModel;
+
+            // Vérification légère pendant l'utilisation (§8.5.3) : à chaque changement de page et toutes les minutes (passage de minuit, par exemple).
+            void AnnounceGenerated(int count)
+            {
+                if (count > 0)
+                    _ = dialogs.ShowMessageAsync(SeriesMessages.GeneratedTitle, SeriesMessages.Generated(count));
+            }
+
+            viewModel.BeforePageRefresh = () => AnnounceGenerated(GenerateDueSeries(seriesRepository));
+            var seriesTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+            seriesTimer.Tick += (_, _) =>
+            {
+                var count = GenerateDueSeries(seriesRepository);
+                if (count > 0)
+                {
+                    viewModel.RefreshCurrentPage();
+                    AnnounceGenerated(count);
+                }
+            };
+            window.Opened += (_, _) =>
+            {
+                AnnounceGenerated(startupGenerated);
+                seriesTimer.Start();
+            };
+            window.Closing += (_, _) => seriesTimer.Stop();
             window.DataContext = viewModel;
             window.ApplySettings(settings);
 
@@ -182,6 +224,43 @@ public partial class App : Application
 
         desktop.Exit += (_, e) => e.ApplicationExitCode = StartupFailureExitCode;
         desktop.MainWindow = window;
+    }
+
+    // Génère les occurrences dues ; une panne de stockage est consignée et n'empêche jamais d'utiliser l'application (le lot entier est annulé).
+    private static int GenerateDueSeries(SeriesRepository series)
+    {
+        try
+        {
+            return series.GenerateDue(DateOnly.FromDateTime(TimeProvider.System.GetLocalNow().DateTime));
+        }
+        catch (Exception e) when (e is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"Opérations récurrentes non générées ({e.GetType().Name}).");
+            return 0;
+        }
+    }
+
+    // Prochaines occurrences des séries pour le tableau de bord (30 jours, comme les opérations prévues).
+    private static System.Collections.Generic.IReadOnlyList<UpcomingItem> UpcomingSeries(
+        SeriesRepository series, AccountRepository accounts, CategoryRepository categories, DateOnly today)
+    {
+        try
+        {
+            var accountList = accounts.GetAccounts();
+            return UpcomingItem.FromSeries(
+                series.GetSeries(),
+                accountList.ToDictionary(a => a.Id, a => a.State),
+                today,
+                today.AddDays(HomeViewModel.UpcomingDays),
+                accountList.ToDictionary(a => a.Id, a => a.Name),
+                categories.GetCategories().ToDictionary(c => c.Id, c => c.Name));
+        }
+        catch (Exception e) when (e is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
+        {
+            // Le tableau de bord reste utilisable : seules les occurrences récurrentes manquent à la liste « À venir ».
+            Trace.TraceWarning($"Opérations récurrentes à venir non lues ({e.GetType().Name}).");
+            return [];
+        }
     }
 
     // Un échec d'écriture (disque plein, droits) ne doit jamais empêcher de fermer ou d'utiliser l'application.

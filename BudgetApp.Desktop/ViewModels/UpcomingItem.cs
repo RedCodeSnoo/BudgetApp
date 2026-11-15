@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Operations;
+using BudgetApp.Core.Recurrences;
 
 namespace BudgetApp.Desktop.ViewModels;
 
@@ -33,5 +34,33 @@ public sealed record UpcomingItem(
         if (operation.DestinationAccountId is { } destination)
             accounts.Add(destination);
         return new UpcomingItem(operation.Date, operation.Description, row.Detail, row.AmountText, accounts, false);
+    }
+
+    /// <summary>
+    /// Les prochaines occurrences des séries actives entre demain et <paramref name="until"/> (§6.3 : calculées, jamais enregistrées), présentées
+    /// comme l'opération qu'elles deviendront.
+    /// </summary>
+    public static IReadOnlyList<UpcomingItem> FromSeries(
+        IEnumerable<Series> series,
+        IReadOnlyDictionary<long, AccountState> accountStates,
+        DateOnly today,
+        DateOnly until,
+        IReadOnlyDictionary<long, string> accountNames,
+        IReadOnlyDictionary<long, string> categoryNames)
+    {
+        var items = new List<UpcomingItem>();
+        foreach (var item in series)
+        {
+            var archived = SeriesRules.TouchesArchivedAccount(item, accountStates);
+            foreach (var date in SeriesRules.Upcoming(item, today, until, archived))
+            {
+                var operation = new Operation(
+                    0, item.Type, date, item.Description, item.Amount, item.AccountId, item.DestinationAccountId, DeletedAccountMark.None,
+                    item.CategoryId, item.Note, null, null, today, today);
+                items.Add(From(operation, accountNames, categoryNames) with { IsRecurring = true });
+            }
+        }
+
+        return items;
     }
 }

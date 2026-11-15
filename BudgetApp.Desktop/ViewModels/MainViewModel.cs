@@ -94,9 +94,16 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
 
+    /// <summary>
+    /// Appelée avant qu'une page relise ses données (changement de page, actualisation) : l'application y génère les occurrences dues des
+    /// opérations récurrentes, pour que la page affiche des données à jour (§8.5.3, vérification légère pendant l'utilisation).
+    /// </summary>
+    public Action? BeforePageRefresh { get; set; }
+
     /// <summary>Relit les données de la page affichée (après une restauration, par exemple).</summary>
     public void RefreshCurrentPage()
     {
+        BeforePageRefresh?.Invoke();
         if (CurrentPage is IRefreshablePage page)
             page.Refresh();
     }
@@ -108,6 +115,7 @@ public partial class MainViewModel : ViewModelBase
         item.IsSelected = true;
 
         // Une opération créée, modifiée ou supprimée sur une page change les soldes d'une autre : la page qui s'ouvre relit ses données.
+        BeforePageRefresh?.Invoke();
         if (item.Page is IRefreshablePage page)
             page.Refresh();
 

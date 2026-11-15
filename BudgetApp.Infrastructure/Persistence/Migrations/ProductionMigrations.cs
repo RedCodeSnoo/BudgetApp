@@ -31,7 +31,47 @@ public static class ProductionMigrations
         new Migration(2, "CreateCategories", CreateCategoriesSql),
         new Migration(3, "CreateOperations", CreateOperationsSql),
         new Migration(4, "CreateBudgets", CreateBudgetsSql),
+        new Migration(5, "CreateSeries", CreateSeriesSql),
     });
+
+    // Migration 5 (phase 11) : les séries récurrentes et les clés d'occurrence (série, date prévue), uniques par contrainte (§8.5.3).
+    // Une clé reste quand l'opération générée est supprimée (operation_id devient NULL) : l'occurrence n'est jamais générée à nouveau.
+    // Supprimer une série supprime ses clés, pas ses opérations ; supprimer un compte supprime ses séries ; supprimer une catégorie
+    // laisse la série sans catégorie.
+    private const string CreateSeriesSql = """
+    CREATE TABLE series (
+        id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+        type                   INTEGER NOT NULL CHECK (typeof(type) = 'integer' AND type IN (0, 1, 2)),
+        description            TEXT NOT NULL CHECK (length(description) > 0),
+        amount_cents           INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents > 0),
+        account_id             INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+        destination_account_id INTEGER REFERENCES accounts (id) ON DELETE CASCADE,
+        category_id            INTEGER REFERENCES categories (id) ON DELETE SET NULL,
+        note                   TEXT,
+        start_date             TEXT NOT NULL CHECK (start_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        end_date               TEXT CHECK (end_date IS NULL OR (end_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND end_date >= start_date)),
+        unit                   INTEGER NOT NULL CHECK (typeof(unit) = 'integer' AND unit IN (0, 1, 2, 3)),
+        interval_count         INTEGER NOT NULL CHECK (typeof(interval_count) = 'integer' AND interval_count BETWEEN 1 AND 1000),
+        state                  INTEGER NOT NULL DEFAULT 0 CHECK (typeof(state) = 'integer' AND state IN (0, 1, 2)),
+        auto_suspended         INTEGER NOT NULL DEFAULT 0 CHECK (typeof(auto_suspended) = 'integer' AND auto_suspended IN (0, 1)),
+        resume_from            TEXT CHECK (resume_from IS NULL OR resume_from GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        created_on             TEXT NOT NULL CHECK (created_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        modified_on            TEXT NOT NULL CHECK (modified_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        CHECK ((type = 2) = (destination_account_id IS NOT NULL)),
+        CHECK (destination_account_id IS NULL OR destination_account_id <> account_id),
+        CHECK (category_id IS NULL OR type IN (0, 1))
+    );
+
+    CREATE TABLE series_occurrences (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        series_id    INTEGER NOT NULL REFERENCES series (id) ON DELETE CASCADE,
+        planned_date TEXT NOT NULL CHECK (planned_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        operation_id INTEGER REFERENCES operations (id) ON DELETE SET NULL,
+        UNIQUE (series_id, planned_date)
+    );
+
+    CREATE INDEX series_occurrences_operation ON series_occurrences (operation_id);
+    """;
 
     private const string CreateAccountsSql = """
     CREATE TABLE account_types (

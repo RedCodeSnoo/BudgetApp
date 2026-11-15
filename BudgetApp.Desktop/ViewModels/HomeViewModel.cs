@@ -31,7 +31,7 @@ public sealed record AccountAlertItem(string Name, string BalanceText, string Al
 public partial class HomeViewModel : ViewModelBase, IRefreshablePage
 {
     private const int RecentCount = 5;
-    private const int UpcomingDays = 30;
+    internal const int UpcomingDays = 30;
 
     private readonly AccountRepository _accounts;
     private readonly OperationRepository _operations;

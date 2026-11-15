@@ -40,7 +40,7 @@ public sealed class OperationRepository
             .ToList();
     }
 
-    /// <summary>Vrai si au moins une opération (effective ou prévue) utilise cette catégorie : son type n'est alors plus modifiable.</summary>
+    /// <summary>Vrai si au moins une opération (effective ou prévue) ou une série récurrente utilise cette catégorie : son type n'est alors plus modifiable.</summary>
     public bool IsCategoryUsed(long categoryId)
     {
         using var connection = _database.OpenConnection();
@@ -281,7 +281,7 @@ public sealed class OperationRepository
         });
     }
 
-    private static Operation InsertValid(SqliteConnection connection, SqliteTransaction transaction, OperationInput valid, DateOnly today)
+    internal static Operation InsertValid(SqliteConnection connection, SqliteTransaction transaction, OperationInput valid, DateOnly today)
     {
         connection.Run(
             transaction,

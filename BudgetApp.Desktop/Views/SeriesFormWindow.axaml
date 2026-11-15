@@ -1,0 +1,146 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        x:Class="BudgetApp.Desktop.Views.SeriesFormWindow"
+        x:DataType="vm:SeriesFormViewModel"
+        Title="{Binding Title}"
+        Width="600"
+        SizeToContent="Height"
+        MaxHeight="860"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        FontSize="{DynamicResource FontSizeBody}"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+
+    <Window.Resources>
+        <DataTemplate x:Key="ChoiceTemplate" x:DataType="vm:FilterChoiceViewModel">
+            <TextBlock Text="{Binding Label}" />
+        </DataTemplate>
+        <DataTemplate x:Key="SeriesChoiceTemplate" x:DataType="vm:SeriesChoice">
+            <TextBlock Text="{Binding Label}" />
+        </DataTemplate>
+    </Window.Resources>
+
+    <!-- Formulaire modal d'une opération récurrente. Entrée = Enregistrer, Échap = Annuler. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="28" Spacing="16">
+            <TextBlock Classes="page-title" Text="{Binding Title}" />
+
+            <Border IsVisible="{Binding IsEditing}" Padding="10,8" CornerRadius="8" Background="{DynamicResource AccentSoftBrush}">
+                <TextBlock Text="{Binding EditNotice}" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeCaption}" />
+            </Border>
+
+            <StackPanel Spacing="8" IsVisible="{Binding ShowTypeChoice}">
+                <TextBlock Text="Type" FontWeight="SemiBold" />
+                <ItemsControl ItemsSource="{Binding TypeOptions}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="10" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:OperationTypeOptionViewModel">
+                            <Button Classes="plain" Command="{Binding SelectCommand}" AutomationProperties.Name="{Binding Label}">
+                                <Border Classes="choice" Classes.selected="{Binding IsSelected}" MinWidth="110">
+                                    <TextBlock Text="{Binding Label}" Margin="12,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsVisible="{Binding IsEditing}">
+                <TextBlock Text="Type" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding TypeText}" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Montant" FontWeight="SemiBold" />
+                    <TextBox x:Name="AmountBox" Text="{Binding AmountText}" PlaceholderText="0,00" AutomationProperties.Name="Montant" />
+                    <TextBlock Text="{Binding AmountError}" IsVisible="{Binding HasAmountError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6">
+                    <TextBlock Text="Description" FontWeight="SemiBold" />
+                    <TextBox Text="{Binding Description}" PlaceholderText="Loyer" AutomationProperties.Name="Description" />
+                    <TextBlock Text="{Binding DescriptionError}" IsVisible="{Binding HasDescriptionError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="{Binding AccountLabel}" FontWeight="SemiBold" />
+                    <ComboBox ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}"
+                              ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Compte" />
+                    <TextBlock Text="{Binding AccountError}" IsVisible="{Binding HasAccountError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6" IsVisible="{Binding ShowCategory}">
+                    <TextBlock Text="Catégorie (facultative)" FontWeight="SemiBold" />
+                    <ComboBox ItemsSource="{Binding CategoryChoices}" SelectedItem="{Binding SelectedCategory}"
+                              ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Catégorie" />
+                    <TextBlock Text="{Binding CategoryError}" IsVisible="{Binding HasCategoryError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6" IsVisible="{Binding IsTransfer}">
+                    <TextBlock Text="Compte destinataire" FontWeight="SemiBold" />
+                    <ComboBox ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedDestination}"
+                              ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Compte destinataire" />
+                    <TextBlock Text="{Binding DestinationError}" IsVisible="{Binding HasDestinationError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Date de début (première occurrence)" FontWeight="SemiBold" />
+                    <TextBox Text="{Binding StartDateText}" PlaceholderText="jj/mm/aaaa" AutomationProperties.Name="Date de début" />
+                    <TextBlock Text="{Binding StartDateError}" IsVisible="{Binding HasStartDateError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6">
+                    <TextBlock Text="Date de fin (facultative, incluse)" FontWeight="SemiBold" />
+                    <TextBox Text="{Binding EndDateText}" PlaceholderText="jj/mm/aaaa" AutomationProperties.Name="Date de fin" />
+                    <TextBlock Text="{Binding EndDateError}" IsVisible="{Binding HasEndDateError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+            </Grid>
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="Périodicité" FontWeight="SemiBold" />
+                <ComboBox ItemsSource="{Binding PresetChoices}" SelectedItem="{Binding SelectedPreset}"
+                          ItemTemplate="{StaticResource SeriesChoiceTemplate}" MinWidth="220" AutomationProperties.Name="Périodicité" />
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsCustom}">
+                    <TextBlock Text="Tous les" VerticalAlignment="Center" />
+                    <TextBox Text="{Binding IntervalText}" Width="80" AutomationProperties.Name="Nombre de jours, semaines, mois ou années" />
+                    <ComboBox ItemsSource="{Binding UnitChoices}" SelectedItem="{Binding SelectedUnit}"
+                              ItemTemplate="{StaticResource SeriesChoiceTemplate}" MinWidth="140" AutomationProperties.Name="Unité" />
+                </StackPanel>
+                <TextBlock Text="{Binding IntervalError}" IsVisible="{Binding HasIntervalError}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                           Text="Le jour de répétition est celui de la date de début. S'il n'existe pas dans un mois (31, 30, 29 février), l'opération tombe le dernier jour du mois." />
+            </StackPanel>
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="Note (facultative)" FontWeight="SemiBold" />
+                <TextBox Text="{Binding Note}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="110" AutomationProperties.Name="Note" />
+                <TextBlock Text="{Binding NoteError}" IsVisible="{Binding HasNoteError}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding GeneralError}" IsVisible="{Binding HasGeneralError}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+
+            <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                <Button Content="Annuler" Command="{Binding CancelCommand}" IsCancel="True" />
+                <Button Content="Enregistrer" Command="{Binding SaveCommand}" IsDefault="True" Classes="accent" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

@@ -1,0 +1,121 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             x:Class="BudgetApp.Desktop.Views.RecurringView"
+             x:DataType="vm:RecurringViewModel">
+    <UserControl.Resources>
+        <DataTemplate x:Key="OccurrenceTemplate" x:DataType="vm:SeriesOccurrenceItem">
+            <Grid ColumnDefinitions="110,*" Margin="0,2">
+                <TextBlock Text="{Binding DateText}" Classes="secondary" />
+                <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" />
+            </Grid>
+        </DataTemplate>
+
+        <!-- Une série : description et état écrit, détail, périodicité et prochaine occurrence, montant, actions ; détails à la demande. -->
+        <DataTemplate x:Key="SeriesRowTemplate" x:DataType="vm:SeriesRowViewModel">
+            <Border Padding="0,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
+                <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock Text="{Binding Description}" FontWeight="SemiBold" />
+                                <Border Padding="8,1" CornerRadius="10" VerticalAlignment="Center"
+                                        Background="{DynamicResource AccentSoftBrush}" IsVisible="{Binding IsActive}">
+                                    <TextBlock Text="{Binding StateText}" FontSize="{DynamicResource FontSizeCaption}" />
+                                </Border>
+                                <Border Padding="8,1" CornerRadius="10" VerticalAlignment="Center" BorderThickness="1"
+                                        Background="{DynamicResource NavHoverBrush}" BorderBrush="{DynamicResource AppBorderBrush}"
+                                        IsVisible="{Binding !IsActive}">
+                                    <TextBlock Text="{Binding StateText}" FontSize="{DynamicResource FontSizeCaption}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Detail}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap">
+                                <Run Text="{Binding RecurrenceText}" />
+                                <Run Text=" · " />
+                                <Run Text="{Binding NextText}" />
+                            </TextBlock>
+                        </StackPanel>
+
+                        <TextBlock Grid.Column="1" Text="{Binding AmountText}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   Classes.income="{Binding IsIncome}" />
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                            <Button Content="{Binding DetailsButtonText}" Command="{Binding ToggleDetailsCommand}"
+                                    AutomationProperties.Name="Prochaines occurrences et historique" />
+                            <Button Classes="icon-action" Command="{Binding EditCommand}" ToolTip.Tip="Modifier"
+                                    AutomationProperties.Name="{Binding EditLabel}">
+                                <controls:Icon Kind="pencil" />
+                            </Button>
+                            <Button Classes="icon-action" Command="{Binding SuspendCommand}" IsVisible="{Binding CanSuspend}"
+                                    ToolTip.Tip="Suspendre" AutomationProperties.Name="Suspendre la série">
+                                <controls:Icon Kind="player-pause" />
+                            </Button>
+                            <Button Classes="icon-action" Command="{Binding ResumeCommand}" IsVisible="{Binding CanResume}"
+                                    ToolTip.Tip="Reprendre" AutomationProperties.Name="Reprendre la série">
+                                <controls:Icon Kind="player-play" />
+                            </Button>
+                            <Button Content="Arrêter" Command="{Binding StopCommand}" IsVisible="{Binding CanStop}"
+                                    AutomationProperties.Name="Arrêter la série" />
+                            <Button Content="Réactiver" Command="{Binding ReactivateCommand}" IsVisible="{Binding CanReactivate}"
+                                    AutomationProperties.Name="Réactiver la série" />
+                            <Button Classes="icon-action" Command="{Binding DeleteCommand}" ToolTip.Tip="Supprimer"
+                                    AutomationProperties.Name="{Binding DeleteLabel}">
+                                <controls:Icon Kind="trash" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="24" IsVisible="{Binding IsExpanded}" Margin="0,4,0,0">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Prochaines occurrences (prévues)" FontWeight="SemiBold" />
+                            <TextBlock Text="Aucune occurrence à venir." Classes="secondary" IsVisible="{Binding !HasUpcoming}" />
+                            <ItemsControl ItemsSource="{Binding Upcoming}" ItemTemplate="{StaticResource OccurrenceTemplate}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="Opérations créées" FontWeight="SemiBold" />
+                            <TextBlock Text="Aucune opération créée pour l'instant." Classes="secondary" IsVisible="{Binding !HasHistory}" />
+                            <ItemsControl ItemsSource="{Binding History}" ItemTemplate="{StaticResource OccurrenceTemplate}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.income">
+            <Setter Property="Foreground" Value="{DynamicResource IncomeBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel Spacing="24">
+        <Grid ColumnDefinitions="*,Auto">
+            <controls:PageHeader Title="Opérations récurrentes" Subtitle="Loyer, salaire, abonnements : créés automatiquement à leur date" />
+            <Button Grid.Column="1" Classes="accent" VerticalAlignment="Top" Command="{Binding CreateCommand}" IsVisible="{Binding CanCreate}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:Icon Kind="plus" Width="18" Height="18" />
+                    <TextBlock Text="Nouvelle opération récurrente" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <Border Classes="card" IsVisible="{Binding HasLoadError}">
+            <controls:AlertBadge Level="Danger" Text="{Binding LoadError}" />
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding IsEmpty}">
+            <controls:EmptyState Kind="repeat"
+                                 Title="Aucune opération récurrente"
+                                 Message="Une opération récurrente crée automatiquement une dépense, un revenu ou un virement à chaque échéance (loyer, salaire, abonnement…). Il faut au moins un compte actif." />
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding !IsEmpty}">
+            <StackPanel Margin="20,4,20,8">
+                <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource SeriesRowTemplate}" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

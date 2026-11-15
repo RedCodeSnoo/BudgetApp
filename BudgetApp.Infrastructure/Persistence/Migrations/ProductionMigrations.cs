@@ -32,7 +32,44 @@ public static class ProductionMigrations
         new Migration(3, "CreateOperations", CreateOperationsSql),
         new Migration(4, "CreateBudgets", CreateBudgetsSql),
         new Migration(5, "CreateSeries", CreateSeriesSql),
+        new Migration(6, "CreateSavingsAndEnvelopes", CreateSavingsAndEnvelopesSql),
     });
+
+    // Migration 6 (phase 12) : marque « épargne » des types de comptes (0 ou 1, décision D12.1) ; enveloppes virtuelles (§7.5), leurs
+    // contributions et retraits, et l'affectation d'une opération à zéro ou une enveloppe (clé primaire sur l'opération). Supprimer une
+    // enveloppe supprime ses mouvements et ses affectations, jamais les opérations ; supprimer une opération retire son affectation.
+    // Une catégorie sert de règle d'affectation à une seule enveloppe au plus ; la supprimer retire la règle.
+    private const string CreateSavingsAndEnvelopesSql = """
+    ALTER TABLE account_types ADD COLUMN is_savings INTEGER NOT NULL DEFAULT 0 CHECK (typeof(is_savings) = 'integer' AND is_savings IN (0, 1));
+
+    CREATE TABLE envelopes (
+        id               INTEGER PRIMARY KEY AUTOINCREMENT,
+        name             TEXT NOT NULL CHECK (length(name) > 0),
+        name_key         TEXT NOT NULL UNIQUE,
+        color_key        TEXT,
+        target_cents     INTEGER CHECK (target_cents IS NULL OR (typeof(target_cents) = 'integer' AND target_cents > 0)),
+        target_date      TEXT CHECK (target_date IS NULL OR target_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        rule_category_id INTEGER UNIQUE REFERENCES categories (id) ON DELETE SET NULL,
+        created_on       TEXT NOT NULL CHECK (created_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
+    );
+
+    CREATE TABLE envelope_movements (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        envelope_id   INTEGER NOT NULL REFERENCES envelopes (id) ON DELETE CASCADE,
+        movement_date TEXT NOT NULL CHECK (movement_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        kind          INTEGER NOT NULL CHECK (typeof(kind) = 'integer' AND kind IN (0, 1)),
+        amount_cents  INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents > 0),
+        note          TEXT
+    );
+
+    CREATE TABLE operation_envelopes (
+        operation_id INTEGER PRIMARY KEY REFERENCES operations (id) ON DELETE CASCADE,
+        envelope_id  INTEGER NOT NULL REFERENCES envelopes (id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX envelope_movements_envelope ON envelope_movements (envelope_id);
+    CREATE INDEX operation_envelopes_envelope ON operation_envelopes (envelope_id);
+    """;
 
     // Migration 5 (phase 11) : les séries récurrentes et les clés d'occurrence (série, date prévue), uniques par contrainte (§8.5.3).
     // Une clé reste quand l'opération générée est supprimée (operation_id devient NULL) : l'occurrence n'est jamais générée à nouveau.

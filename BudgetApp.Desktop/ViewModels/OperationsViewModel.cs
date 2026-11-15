@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Categories;
+using BudgetApp.Core.Envelopes;
 using BudgetApp.Core.Monetary;
 using BudgetApp.Core.Operations;
 using BudgetApp.Infrastructure.Accounts;
@@ -157,6 +158,26 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
     public partial string MoreText { get; set; } = string.Empty;
 
     /// <summary>Relit les opérations, les comptes et les catégories dans la base et reconstruit la page en gardant les filtres.</summary>
+    /// <summary>
+    /// Enveloppes proposées dans le formulaire d'opération (phase 12) ; <c>null</c> : aucun choix d'enveloppe. Une panne de lecture n'empêche pas
+    /// de saisir l'opération : le choix d'enveloppe est alors simplement absent.
+    /// </summary>
+    public Func<IReadOnlyList<Envelope>>? EnvelopeSource { get; set; }
+
+    private void OfferEnvelopes(OperationFormViewModel form)
+    {
+        if (EnvelopeSource is null)
+            return;
+        try
+        {
+            form.EnableEnvelopes(EnvelopeSource());
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            // Sans enveloppes lisibles, le formulaire reste utilisable sans ce choix.
+        }
+    }
+
     public void Refresh()
     {
         IReadOnlyList<Operation> operations;
@@ -223,6 +244,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
         }
 
         var form = OperationFormViewModel.ForCreate(_operations, _accountList, _categoryList, Today, _showMessage, _confirmNegativeBalance);
+        OfferEnvelopes(form);
         if (await _openForm(form))
             Refresh();
     }
@@ -230,6 +252,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
     private async Task EditAsync(OperationRowViewModel row)
     {
         var form = OperationFormViewModel.ForEdit(_operations, _accountList, _categoryList, row.Operation, Today, _showMessage, _confirmNegativeBalance);
+        OfferEnvelopes(form);
         if (await _openForm(form))
             Refresh();
     }

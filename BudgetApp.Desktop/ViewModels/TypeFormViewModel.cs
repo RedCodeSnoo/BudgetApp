@@ -26,8 +26,9 @@ public partial class TypeFormViewModel : ViewModelBase
         _editing = editing;
         _showMessage = showMessage;
 
-        Title = editing is null ? "Nouveau type" : "Renommer le type";
+        Title = editing is null ? "Nouveau type" : "Modifier le type";
         Name = editing?.Name ?? string.Empty;
+        IsSavings = editing?.IsSavings ?? false;
     }
 
     /// <summary>Demande la fermeture de la fenêtre : <c>true</c> si quelque chose a été enregistré, <c>false</c> sinon.</summary>
@@ -43,6 +44,10 @@ public partial class TypeFormViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string Name { get; set; } = string.Empty;
+
+    /// <summary>Type d'épargne : ses comptes sont suivis sur la page Épargne et comptés dans le sous-total « Épargne » (décision D12.1).</summary>
+    [ObservableProperty]
+    public partial bool IsSavings { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNameError))]
@@ -62,8 +67,8 @@ public partial class TypeFormViewModel : ViewModelBase
         try
         {
             result = _editing is null
-                ? _repository.CreateType(Name)
-                : _repository.RenameType(_editing.Id, Name);
+                ? _repository.CreateType(Name, IsSavings)
+                : _repository.RenameType(_editing.Id, Name, IsSavings);
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {

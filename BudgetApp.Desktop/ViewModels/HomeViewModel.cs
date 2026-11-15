@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Budgets;
 using BudgetApp.Core.Categories;
+using BudgetApp.Core.Envelopes;
 using BudgetApp.Core.Monetary;
 using BudgetApp.Core.Operations;
 using BudgetApp.Core.Periods;
@@ -146,6 +147,12 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial bool HasLoadError { get; set; }
 
+    /// <summary>
+    /// Enveloppes proposées dans le formulaire d'opération (phase 12) ; <c>null</c> : aucun choix d'enveloppe. Une panne de lecture n'empêche pas
+    /// de saisir l'opération : le choix d'enveloppe est alors simplement absent.
+    /// </summary>
+    public Func<IReadOnlyList<Envelope>>? EnvelopeSource { get; set; }
+
     public void Refresh()
     {
         try
@@ -211,6 +218,17 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
         }
 
         var form = OperationFormViewModel.ForCreate(_operations, _accountList, _categoryList, Today, _showMessage, _confirm);
+        if (EnvelopeSource is not null)
+        {
+            try
+            {
+                form.EnableEnvelopes(EnvelopeSource());
+            }
+            catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+            {
+                // Sans enveloppes lisibles, le formulaire reste utilisable sans ce choix.
+            }
+        }
         if (await _openOperationForm(form))
             Refresh();
     }

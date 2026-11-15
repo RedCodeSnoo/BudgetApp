@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Monetary;
 using BudgetApp.Core.Operations;
+using BudgetApp.Core.Savings;
 using BudgetApp.Infrastructure.Accounts;
 using BudgetApp.Infrastructure.Operations;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -73,6 +74,13 @@ public partial class AccountsViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial string TotalCaption { get; set; } = string.Empty;
 
+    /// <summary>Sous-totaux « Comptes courants » et « Épargne » (§7), affichés dès qu'un type d'épargne existe.</summary>
+    [ObservableProperty]
+    public partial string SplitText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasSplit { get; set; }
+
     [ObservableProperty]
     public partial string LoadError { get; set; } = string.Empty;
 
@@ -136,6 +144,27 @@ public partial class AccountsViewModel : ViewModelBase, IRefreshablePage
         HasTypes = types.Count > 0;
 
         BuildTotal(accounts, balances);
+        BuildSplit(accounts, types, operations, today);
+    }
+
+    private void BuildSplit(IReadOnlyList<Account> accounts, IReadOnlyList<AccountType> types, IReadOnlyList<Operation> operations, DateOnly today)
+    {
+        HasSplit = types.Any(type => type.IsSavings);
+        if (!HasSplit)
+        {
+            SplitText = string.Empty;
+            return;
+        }
+
+        try
+        {
+            var split = SavingsOverview.Split(accounts, SavingsOverview.SavingsAccountIds(accounts, types), operations, today);
+            SplitText = $"Comptes courants : {MoneyFormatter.Format(split.Current)} · Épargne : {MoneyFormatter.Format(split.Savings)}";
+        }
+        catch (OverflowException)
+        {
+            SplitText = "Les sous-totaux dépassent la capacité de calcul de l'application.";
+        }
     }
 
     /// <summary>Le solde réel d'un compte (<c>Core</c>) ; <c>null</c> si le calcul dépasse la capacité des montants.</summary>

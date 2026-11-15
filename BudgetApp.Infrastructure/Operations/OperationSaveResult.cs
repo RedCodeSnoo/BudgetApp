@@ -30,7 +30,17 @@ public enum OperationSaveStatus
 
     /// <summary>L'opération n'est pas un virement conservé (un compte supprimé) : <c>UpdateKeptTransfer</c> ne s'applique pas ; rien n'est écrit.</summary>
     NotAKeptTransfer,
+
+    /// <summary>L'enveloppe choisie n'existe plus (phase 12) : rien n'est écrit.</summary>
+    EnvelopeMissing,
 }
+
+/// <summary>
+/// Choix d'enveloppe à enregistrer avec une opération (§7.5) : <see cref="EnvelopeId"/> <c>null</c> retire l'affectation. Passer <c>null</c> à la
+/// place d'un <see cref="EnvelopeChoice"/> laisse l'affectation existante telle quelle. Seule une dépense peut être affectée (décision D12.4) :
+/// une opération d'un autre type perd toujours son affectation.
+/// </summary>
+public sealed record EnvelopeChoice(long? EnvelopeId);
 
 /// <summary>Résultat de la création ou de la modification d'une opération.</summary>
 /// <param name="Status">Issue de l'opération.</param>

@@ -54,7 +54,7 @@ public sealed class OperationRepository
     }
 
     /// <summary>Crée une opération. <paramref name="today"/> sert à la validation (date d'un ajustement) et de date de création et de modification.</summary>
-    public OperationSaveResult CreateOperation(OperationInput input, DateOnly today)
+    public OperationSaveResult CreateOperation(OperationInput input, DateOnly today, EnvelopeChoice? envelope = null)
     {
         ArgumentNullException.ThrowIfNull(input);
 
@@ -64,8 +64,12 @@ public sealed class OperationRepository
             if (!validation.IsValid)
                 return OperationSaveResult.Invalid(validation.Errors);
             var valid = validation.Valid!;
+            if (!EnvelopeExists(connection, transaction, valid.Type, envelope))
+                return OperationSaveResult.Failed(OperationSaveStatus.EnvelopeMissing);
 
-            return OperationSaveResult.Saved(InsertValid(connection, transaction, valid, today));
+            var created = InsertValid(connection, transaction, valid, today);
+            ApplyEnvelope(connection, transaction, created.Id, valid.Type, envelope);
+            return OperationSaveResult.Saved(created);
         });
     }
 
@@ -74,7 +78,7 @@ public sealed class OperationRepository
     /// Refusée si l'opération concerne un compte archivé, si son virement a perdu l'un de ses comptes (voir <see cref="UpdateKeptTransfer"/>),
     /// ou si le changement de type est interdit.
     /// </summary>
-    public OperationSaveResult UpdateOperation(long id, OperationInput input, DateOnly today)
+    public OperationSaveResult UpdateOperation(long id, OperationInput input, DateOnly today, EnvelopeChoice? envelope = null)
     {
         ArgumentNullException.ThrowIfNull(input);
 
@@ -99,7 +103,12 @@ public sealed class OperationRepository
             if (TypeChangeRule.Evaluate(current.Type, valid.Type, current.CategoryId is not null) == TypeChangeOutcome.Refused)
                 return OperationSaveResult.Failed(OperationSaveStatus.TypeChangeRefused);
 
-            return OperationSaveResult.Saved(UpdateValid(connection, transaction, id, current, valid, today));
+            if (!EnvelopeExists(connection, transaction, valid.Type, envelope))
+                return OperationSaveResult.Failed(OperationSaveStatus.EnvelopeMissing);
+
+            var updated = UpdateValid(connection, transaction, id, current, valid, today);
+            ApplyEnvelope(connection, transaction, id, valid.Type, envelope);
+            return OperationSaveResult.Saved(updated);
         });
     }
 
@@ -279,6 +288,40 @@ public sealed class OperationRepository
             connection.Run(transaction, "DELETE FROM operations WHERE id = $id;", ("$id", id));
             return new OperationDeleteResult(OperationDeleteStatus.Deleted);
         });
+    }
+
+    /// <summary>L'enveloppe d'une opération, ou <c>null</c>.</summary>
+    public long? GetEnvelopeOf(long operationId)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.Command(null, "SELECT envelope_id FROM operation_envelopes WHERE operation_id = $id;", ("$id", operationId));
+        var value = command.ExecuteScalar();
+        return value is null or DBNull ? null : Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static bool EnvelopeExists(SqliteConnection connection, SqliteTransaction transaction, OperationType type, EnvelopeChoice? envelope) =>
+        type != OperationType.Expense || envelope?.EnvelopeId is not { } envelopeId
+        || connection.Exists(transaction, "SELECT 1 FROM envelopes WHERE id = $id;", ("$id", envelopeId));
+
+    private static void ApplyEnvelope(SqliteConnection connection, SqliteTransaction transaction, long operationId, OperationType type, EnvelopeChoice? envelope)
+    {
+        if (type != OperationType.Expense)
+        {
+            connection.Run(transaction, "DELETE FROM operation_envelopes WHERE operation_id = $id;", ("$id", operationId));
+            return;
+        }
+
+        if (envelope is null)
+            return;
+
+        connection.Run(transaction, "DELETE FROM operation_envelopes WHERE operation_id = $id;", ("$id", operationId));
+        if (envelope.EnvelopeId is { } envelopeId)
+        {
+            connection.Run(
+                transaction,
+                "INSERT INTO operation_envelopes (operation_id, envelope_id) VALUES ($operation, $envelope);",
+                ("$operation", operationId), ("$envelope", envelopeId));
+        }
     }
 
     internal static Operation InsertValid(SqliteConnection connection, SqliteTransaction transaction, OperationInput valid, DateOnly today)

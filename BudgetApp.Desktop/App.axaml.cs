@@ -15,6 +15,7 @@ using BudgetApp.Infrastructure.Accounts;
 using BudgetApp.Infrastructure.Backups;
 using BudgetApp.Infrastructure.Budgets;
 using BudgetApp.Infrastructure.Categories;
+using BudgetApp.Infrastructure.Envelopes;
 using BudgetApp.Infrastructure.Operations;
 using BudgetApp.Infrastructure.Persistence;
 using BudgetApp.Infrastructure.Persistence.Migrations;
@@ -68,6 +69,7 @@ public partial class App : Application
             var operationRepository = new OperationRepository(database);
             var budgetRepository = new BudgetRepository(database);
             var seriesRepository = new SeriesRepository(database);
+            var envelopeRepository = new EnvelopeRepository(database);
 
             // Opérations récurrentes : toutes les échéances dues sont créées au lancement, avant l'affichage (§8.5.3) ; l'utilisateur en est informé.
             var startupGenerated = GenerateDueSeries(seriesRepository);
@@ -128,7 +130,21 @@ public partial class App : Application
                 dialogs.ShowSeriesFormAsync,
                 (title, message) => dialogs.ShowMessageAsync(title, message),
                 (title, message) => dialogs.ConfirmAsync(title, message, "Confirmer", confirmIsDefault: false));
-            var pages = new MainPages(Dashboard: home, Recurring: recurring, Budgets: budgets);
+            var savings = new SavingsViewModel(
+                repository,
+                operationRepository,
+                categoryRepository,
+                envelopeRepository,
+                TimeProvider.System,
+                dialogs.ShowEnvelopeFormAsync,
+                dialogs.ShowEnvelopeMovementAsync,
+                (title, message) => dialogs.ShowMessageAsync(title, message),
+                (title, message) => dialogs.ConfirmAsync(title, message, "Supprimer", confirmIsDefault: false, isDestructive: true));
+
+            // Le formulaire d'opération propose les enveloppes (phase 12) depuis la page Opérations et le tableau de bord.
+            operations.EnvelopeSource = () => envelopeRepository.GetData().Envelopes;
+            home.EnvelopeSource = () => envelopeRepository.GetData().Envelopes;
+            var pages = new MainPages(Dashboard: home, Recurring: recurring, Savings: savings, Budgets: budgets);
             MainViewModel? main = null;
             SettingsViewModel? settingsPage = null;
             var data = new DataManagementViewModel(

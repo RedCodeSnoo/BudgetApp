@@ -1,0 +1,188 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             x:Class="BudgetApp.Desktop.Views.SavingsView"
+             x:DataType="vm:SavingsViewModel">
+    <UserControl.Resources>
+        <DataTemplate x:Key="SavingsAccountTemplate" x:DataType="vm:SavingsAccountItem">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                <TextBlock Text="{Binding Name}" />
+                <TextBlock Grid.Column="1" Text="{Binding BalanceText}" FontWeight="SemiBold" Classes.negative="{Binding IsNegative}" />
+            </Grid>
+        </DataTemplate>
+
+        <!-- Une barre par mois : la longueur suit le total (valeur écrite à côté, la barre n'est qu'une aide visuelle). -->
+        <DataTemplate x:Key="PointTemplate" x:DataType="vm:SavingsPointItem">
+            <Grid ColumnDefinitions="130,*,140" ColumnSpacing="12" Margin="0,3">
+                <TextBlock Text="{Binding MonthText}" Classes="secondary" VerticalAlignment="Center" />
+                <ProgressBar Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Bar}" Height="8" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding TotalText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="HistoryTemplate" x:DataType="vm:EnvelopeHistoryItem">
+            <Grid ColumnDefinitions="100,*,Auto,Auto" ColumnSpacing="10" Margin="0,2">
+                <TextBlock Text="{Binding DateText}" Classes="secondary" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding AmountText}" VerticalAlignment="Center" />
+                <Button Grid.Column="3" Classes="icon-action" Command="{Binding DeleteCommand}" IsVisible="{Binding CanDelete}"
+                        ToolTip.Tip="Supprimer ce mouvement" AutomationProperties.Name="Supprimer ce mouvement">
+                    <controls:Icon Kind="trash" />
+                </Button>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="EnvelopeTemplate" x:DataType="vm:EnvelopeRowViewModel">
+            <Border Padding="0,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
+                <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                <Border Padding="8,1" CornerRadius="10" VerticalAlignment="Center" Background="{DynamicResource DangerBackgroundBrush}"
+                                        IsVisible="{Binding HasDeficit}">
+                                    <TextBlock Text="Déficit" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerTextBrush}" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{Binding DetailText}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding TargetText}" IsVisible="{Binding HasTargetText}" Classes="secondary"
+                                       FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding RuleText}" IsVisible="{Binding HasRule}" Classes="secondary"
+                                       FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding AmountCaption}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" HorizontalAlignment="Right" />
+                            <TextBlock Text="{Binding AmountText}" FontWeight="SemiBold" HorizontalAlignment="Right" Classes.negative="{Binding HasDeficit}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                            <Button Content="Contribuer" Command="{Binding ContributeCommand}" AutomationProperties.Name="Contribuer à l'enveloppe" />
+                            <Button Content="Retirer" Command="{Binding WithdrawCommand}" IsEnabled="{Binding CanWithdraw}" AutomationProperties.Name="Retirer de l'enveloppe" />
+                            <Button Content="{Binding DetailsButtonText}" Command="{Binding ToggleDetailsCommand}" AutomationProperties.Name="Historique de l'enveloppe" />
+                            <Button Classes="icon-action" Command="{Binding EditCommand}" ToolTip.Tip="Modifier" AutomationProperties.Name="{Binding EditLabel}">
+                                <controls:Icon Kind="pencil" />
+                            </Button>
+                            <Button Classes="icon-action" Command="{Binding DeleteCommand}" ToolTip.Tip="Supprimer" AutomationProperties.Name="{Binding DeleteLabel}">
+                                <controls:Icon Kind="trash" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}" Height="6" IsVisible="{Binding HasTarget}" />
+                    <StackPanel IsVisible="{Binding IsExpanded}" Spacing="4" Margin="0,4,0,0">
+                        <TextBlock Text="Aucun mouvement pour l'instant." Classes="secondary" IsVisible="{Binding !HasHistory}" />
+                        <ItemsControl ItemsSource="{Binding History}" ItemTemplate="{StaticResource HistoryTemplate}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.negative">
+            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel Spacing="24">
+        <controls:PageHeader Title="Épargne" Subtitle="Vos comptes d'épargne et vos enveloppes virtuelles" />
+
+        <Border Classes="card" IsVisible="{Binding HasLoadError}">
+            <controls:AlertBadge Level="Danger" Text="{Binding LoadError}" />
+        </Border>
+
+        <!-- Épargne réelle : comptes dont le type est marqué « épargne ». -->
+        <Border Classes="card">
+            <StackPanel Spacing="12">
+                <TextBlock Classes="section-title" Text="Épargne réelle" />
+                <TextBlock Classes="secondary" TextWrapping="Wrap" IsVisible="{Binding !HasSavingsType}"
+                           Text="Aucun type de compte n'est marqué « épargne ». Sur la page Comptes, modifiez un type (Livret A, PEL…) et cochez « Type de compte d'épargne » pour suivre ici ces comptes." />
+                <StackPanel Spacing="12" IsVisible="{Binding HasSavingsType}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="secondary" Text="Total de l'épargne (comptes actifs)" />
+                        <TextBlock Text="{Binding SavingsTotalText}" FontSize="28" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <TextBlock Classes="secondary" Text="Aucun compte actif de type épargne." IsVisible="{Binding !HasSavingsAccounts}" />
+                    <ItemsControl ItemsSource="{Binding SavingsAccounts}" ItemTemplate="{StaticResource SavingsAccountTemplate}" />
+
+                    <TextBlock Text="Évolution sur douze mois (solde en fin de mois, aujourd'hui pour le mois en cours)" FontWeight="SemiBold" Margin="0,8,0,0" />
+                    <ItemsControl ItemsSource="{Binding Evolution}" ItemTemplate="{StaticResource PointTemplate}" />
+
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,8,0,0">
+                        <Button Classes="icon-action" Command="{Binding PreviousMonthCommand}" ToolTip.Tip="Mois précédent" AutomationProperties.Name="Mois précédent">
+                            <controls:Icon Kind="chevron-left" />
+                        </Button>
+                        <TextBlock Grid.Column="1" Text="{Binding MonthText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" />
+                        <Button Grid.Column="2" Content="Mois en cours" Command="{Binding CurrentMonthCommand}" IsVisible="{Binding !IsCurrentMonth}" />
+                        <Button Grid.Column="3" Classes="icon-action" Command="{Binding NextMonthCommand}" ToolTip.Tip="Mois suivant" AutomationProperties.Name="Mois suivant">
+                            <controls:Icon Kind="chevron-right" />
+                        </Button>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,*,*,*,*" ColumnSpacing="12">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Versements" />
+                            <TextBlock Text="{Binding DepositsText}" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Retraits" />
+                            <TextBlock Text="{Binding WithdrawalsText}" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Revenus (intérêts…)" />
+                            <TextBlock Text="{Binding IncomeText}" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Dépenses" />
+                            <TextBlock Text="{Binding ExpensesText}" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4" Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Variation" />
+                            <TextBlock Text="{Binding NetText}" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                               Text="Les virements vers l'épargne ne sont pas des dépenses, ni les retraits des revenus. Un virement entre deux comptes d'épargne ne change pas le total. Les ajustements de solde ne sont pas comptés ici." />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Épargne virtuelle : enveloppes. -->
+        <Border Classes="card">
+            <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="section-title" Text="Enveloppes" />
+                        <TextBlock Classes="secondary" TextWrapping="Wrap"
+                                   Text="Une enveloppe réserve une somme pour un projet. L'argent reste sur vos comptes : rien n'est transféré, le patrimoine ne change pas." />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="accent" VerticalAlignment="Top" Command="{Binding NewEnvelopeCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:Icon Kind="plus" Width="18" Height="18" />
+                            <TextBlock Text="Nouvelle enveloppe" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" IsVisible="{Binding HasEnvelopes}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Réservé (disponibles des enveloppes)" />
+                        <TextBlock Text="{Binding ReservedText}" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Soldes des comptes actifs" />
+                        <TextBlock Text="{Binding ActiveBalancesText}" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Fonds disponibles (non réservés)" />
+                        <TextBlock Text="{Binding FreeFundsText}" FontWeight="SemiBold" />
+                    </StackPanel>
+                </Grid>
+                <controls:AlertBadge Level="Danger" IsVisible="{Binding IsCoverageExceeded}"
+                                     Text="Le montant réservé dans les enveloppes dépasse les soldes de vos comptes actifs. Rien n'est bloqué ni diminué automatiquement." />
+
+                <TextBlock Classes="secondary" IsVisible="{Binding !HasEnvelopes}" TextWrapping="Wrap"
+                           Text="Aucune enveloppe pour l'instant. Créez-en une (Vacances, Voiture…) puis alimentez-la par des contributions." />
+                <ItemsControl ItemsSource="{Binding Envelopes}" ItemTemplate="{StaticResource EnvelopeTemplate}" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

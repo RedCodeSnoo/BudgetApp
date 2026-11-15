@@ -124,6 +124,22 @@ public sealed class DialogService
         return window.ShowDialog<bool>(_owner);
     }
 
+    /// <summary>Ouvre le formulaire d'une enveloppe. Renvoie <c>true</c> si quelque chose a été enregistré.</summary>
+    public Task<bool> ShowEnvelopeFormAsync(EnvelopeFormViewModel form)
+    {
+        var window = new EnvelopeFormWindow { DataContext = form };
+        form.CloseRequested += result => window.Close(result);
+        return window.ShowDialog<bool>(_owner);
+    }
+
+    /// <summary>Ouvre la fenêtre d'une contribution ou d'un retrait d'enveloppe. Renvoie <c>true</c> si quelque chose a été enregistré.</summary>
+    public Task<bool> ShowEnvelopeMovementAsync(EnvelopeMovementViewModel form)
+    {
+        var window = new EnvelopeMovementWindow { DataContext = form };
+        form.CloseRequested += result => window.Close(result);
+        return window.ShowDialog<bool>(_owner);
+    }
+
     /// <summary>Ouvre le formulaire d'une opération récurrente. Renvoie <c>true</c> si quelque chose a été enregistré.</summary>
     public Task<bool> ShowSeriesFormAsync(SeriesFormViewModel form)
     {

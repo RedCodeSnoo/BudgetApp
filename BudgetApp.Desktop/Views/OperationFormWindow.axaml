@@ -128,6 +128,14 @@
                 </StackPanel>
             </Grid>
 
+            <StackPanel Spacing="6" IsVisible="{Binding ShowEnvelope}">
+                <TextBlock Text="Enveloppe (facultative)" FontWeight="SemiBold" />
+                <ComboBox ItemsSource="{Binding EnvelopeChoices}" SelectedItem="{Binding SelectedEnvelope}"
+                          ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Enveloppe" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                           Text="Une dépense affectée est déduite de l'enveloppe ; elle reste comptée une seule fois dans votre compte." />
+            </StackPanel>
+
             <Border IsVisible="{Binding HasCategoryNotice}" Padding="10,8" CornerRadius="8"
                     Background="{DynamicResource AccentSoftBrush}">
                 <TextBlock Text="{Binding CategoryNotice}" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeCaption}" />

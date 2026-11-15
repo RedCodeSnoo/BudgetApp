@@ -79,7 +79,8 @@ public class AccountsMigrationTests
         using var db = new AccountsDatabase();
         using var connection = db.Database.OpenConnection();
 
-        Assert.Equal(new[] { "id:INTEGER", "name:TEXT", "name_key:TEXT" }, ReadColumns(connection, "account_types"));
+        // is_savings : ajoutée par la migration 6 (phase 12, décision D12.1).
+        Assert.Equal(new[] { "id:INTEGER", "name:TEXT", "name_key:TEXT", "is_savings:INTEGER" }, ReadColumns(connection, "account_types"));
     }
 
     [Fact]

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Categories;
+using BudgetApp.Core.Envelopes;
 using BudgetApp.Core.Monetary;
 using BudgetApp.Core.Operations;
 using BudgetApp.Infrastructure.Operations;
@@ -34,6 +35,9 @@ public partial class OperationFormViewModel : ViewModelBase
     private readonly Func<string, string, Task<bool>> _confirm;
     private readonly bool _isAccountFixed;
     private OperationType _type;
+    private IReadOnlyList<Envelope> _envelopes = [];
+    private bool _envelopeTouched;
+    private bool _settingEnvelope;
 
     private OperationFormViewModel(
         OperationRepository repository,
@@ -216,6 +220,71 @@ public partial class OperationFormViewModel : ViewModelBase
 
     /// <summary>« Solde constaté » pour un ajustement, « Montant » sinon.</summary>
     public string AmountLabel => IsAdjustment ? "Solde constaté" : "Montant";
+
+    /// <summary>Choix d'enveloppe (§7.5) : « Aucune » puis les enveloppes ; vide tant que <see cref="EnableEnvelopes"/> n'est pas appelé.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowEnvelope))]
+    public partial IReadOnlyList<FilterChoiceViewModel> EnvelopeChoices { get; set; } = [];
+
+    [ObservableProperty]
+    public partial FilterChoiceViewModel? SelectedEnvelope { get; set; }
+
+    /// <summary>Le choix d'enveloppe n'apparaît que pour une dépense, et seulement s'il existe au moins une enveloppe (décision D12.4).</summary>
+    public bool ShowEnvelope => EnvelopeChoices.Count > 1 && _type == OperationType.Expense;
+
+    /// <summary>
+    /// Propose l'affectation à une enveloppe (phase 12). Pour une dépense modifiée, son enveloppe actuelle est choisie ; pour une nouvelle dépense,
+    /// l'enveloppe dont la règle porte sur la catégorie choisie est proposée tant que l'utilisateur n'a pas choisi lui-même (règle jamais rétroactive).
+    /// </summary>
+    public void EnableEnvelopes(IReadOnlyList<Envelope> envelopes)
+    {
+        ArgumentNullException.ThrowIfNull(envelopes);
+        _envelopes = envelopes;
+        EnvelopeChoices = new[] { FilterChoiceViewModel.All("Aucune") }
+            .Concat(envelopes.Select(envelope => FilterChoiceViewModel.ForId(envelope.Name, envelope.Id)))
+            .ToList();
+
+        long? current = null;
+        if (_editing is not null)
+        {
+            try
+            {
+                current = _repository.GetEnvelopeOf(_editing.Id);
+            }
+            catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+            {
+                current = null;
+            }
+
+            _envelopeTouched = true;
+        }
+
+        SetEnvelope(current);
+        if (_editing is null)
+            ApplyEnvelopeRule();
+    }
+
+    partial void OnSelectedEnvelopeChanged(FilterChoiceViewModel? value)
+    {
+        if (!_settingEnvelope)
+            _envelopeTouched = true;
+    }
+
+    partial void OnSelectedCategoryChanged(FilterChoiceViewModel? value) => ApplyEnvelopeRule();
+
+    private void ApplyEnvelopeRule()
+    {
+        if (_envelopeTouched || _editing is not null || EnvelopeChoices.Count == 0)
+            return;
+        SetEnvelope(EnvelopeRules.SuggestedFor(SelectedCategory?.Id, _envelopes));
+    }
+
+    private void SetEnvelope(long? envelopeId)
+    {
+        _settingEnvelope = true;
+        SelectedEnvelope = EnvelopeChoices.FirstOrDefault(choice => choice.Id is not null && choice.Id == envelopeId) ?? EnvelopeChoices.FirstOrDefault();
+        _settingEnvelope = false;
+    }
 
     [ObservableProperty]
     public partial IReadOnlyList<FilterChoiceViewModel> CategoryChoices { get; set; }
@@ -410,9 +479,10 @@ public partial class OperationFormViewModel : ViewModelBase
             {
                 var categoryId = ShowCategory ? SelectedCategory?.Id : null;
                 var input = new OperationInput(_type, date, Description, amount.Value, accountId, destinationId, categoryId, Note, null, null);
+                var envelope = ShowEnvelope ? new EnvelopeChoice(SelectedEnvelope?.Id) : null;
                 result = _editing is null
-                    ? _repository.CreateOperation(input, today)
-                    : _repository.UpdateOperation(_editing.Id, input, today);
+                    ? _repository.CreateOperation(input, today, envelope)
+                    : _repository.UpdateOperation(_editing.Id, input, today, envelope);
             }
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
@@ -441,6 +511,9 @@ public partial class OperationFormViewModel : ViewModelBase
                 break;
             case OperationSaveStatus.BalanceOverflow:
                 GeneralError = OperationMessages.BalanceOverflow;
+                break;
+            case OperationSaveStatus.EnvelopeMissing:
+                GeneralError = "L'enveloppe choisie n'existe plus. Choisissez-en une autre ou « Aucune ».";
                 break;
             default:
                 // Changement de type interdit ou virement dans un état inattendu : impossible depuis ce formulaire, mais jamais silencieux.
@@ -488,6 +561,7 @@ public partial class OperationFormViewModel : ViewModelBase
         OnPropertyChanged(nameof(ShowDestination));
         OnPropertyChanged(nameof(AccountLabel));
         OnPropertyChanged(nameof(AmountLabel));
+        OnPropertyChanged(nameof(ShowEnvelope));
 
         CategoryChoices = BuildCategoryChoices();
         SelectedCategory = CategoryChoices[0];

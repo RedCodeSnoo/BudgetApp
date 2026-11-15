@@ -24,6 +24,12 @@
                        Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
         </StackPanel>
 
+        <StackPanel Spacing="4">
+            <CheckBox IsChecked="{Binding IsSavings}" Content="Type de compte d'épargne" AutomationProperties.Name="Type de compte d'épargne" />
+            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" MaxWidth="360" HorizontalAlignment="Left"
+                       Text="Les comptes de ce type (Livret A, PEL…) sont suivis sur la page Épargne et comptés à part dans le patrimoine." />
+        </StackPanel>
+
         <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
             <Button Content="Annuler" Command="{Binding CancelCommand}" IsCancel="True" />
             <Button Content="Enregistrer" Command="{Binding SaveCommand}" IsDefault="True" Classes="accent" />

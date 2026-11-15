@@ -1,0 +1,62 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        x:Class="BudgetApp.Desktop.Views.EnvelopeFormWindow"
+        x:DataType="vm:EnvelopeFormViewModel"
+        Title="{Binding Title}"
+        Width="500"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        FontSize="{DynamicResource FontSizeBody}"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Window.Resources>
+        <DataTemplate x:Key="ChoiceTemplate" x:DataType="vm:FilterChoiceViewModel">
+            <TextBlock Text="{Binding Label}" />
+        </DataTemplate>
+    </Window.Resources>
+
+    <!-- Formulaire modal d'une enveloppe. Entrée = Enregistrer, Échap = Annuler. -->
+    <StackPanel Margin="28" Spacing="16">
+        <TextBlock Classes="page-title" Text="{Binding Title}" />
+
+        <StackPanel Spacing="6">
+            <TextBlock Text="Nom" FontWeight="SemiBold" />
+            <TextBox x:Name="NameBox" Text="{Binding Name}" PlaceholderText="Vacances" AutomationProperties.Name="Nom de l'enveloppe" />
+            <TextBlock Text="{Binding NameError}" IsVisible="{Binding HasNameError}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+        </StackPanel>
+
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+            <StackPanel Spacing="6">
+                <TextBlock Text="Objectif (facultatif)" FontWeight="SemiBold" />
+                <TextBox Text="{Binding TargetText}" PlaceholderText="0,00" AutomationProperties.Name="Objectif" />
+                <TextBlock Text="{Binding TargetError}" IsVisible="{Binding HasTargetError}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="6">
+                <TextBlock Text="Date cible (facultative)" FontWeight="SemiBold" />
+                <TextBox Text="{Binding TargetDateText}" PlaceholderText="jj/mm/aaaa" AutomationProperties.Name="Date cible" />
+                <TextBlock Text="{Binding TargetDateError}" IsVisible="{Binding HasTargetDateError}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+            </StackPanel>
+        </Grid>
+
+        <StackPanel Spacing="6">
+            <TextBlock Text="Proposer pour les nouvelles dépenses de la catégorie (facultatif)" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <ComboBox ItemsSource="{Binding RuleChoices}" SelectedItem="{Binding SelectedRule}" ItemTemplate="{StaticResource ChoiceTemplate}"
+                      HorizontalAlignment="Stretch" AutomationProperties.Name="Catégorie de la règle" />
+            <TextBlock Text="{Binding RuleError}" IsVisible="{Binding HasRuleError}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                       Text="La règle ne fait que proposer l'enveloppe dans le formulaire d'une nouvelle dépense ; vous pouvez toujours en choisir une autre. Les dépenses déjà enregistrées ne changent pas." />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+            <Button Content="Annuler" Command="{Binding CancelCommand}" IsCancel="True" />
+            <Button Content="Enregistrer" Command="{Binding SaveCommand}" IsDefault="True" Classes="accent" />
+        </StackPanel>
+    </StackPanel>
+</Window>

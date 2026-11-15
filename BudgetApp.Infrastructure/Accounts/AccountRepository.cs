@@ -33,7 +33,8 @@ public sealed class AccountRepository
         return AccountRows.ReadTypes(connection, null).OrderBy(type => type, AccountTypeOrdering.Instance).ToList();
     }
 
-    public TypeSaveResult CreateType(string? name)
+    /// <summary>Crée un type ; <paramref name="isSavings"/> en fait un type d'épargne (§7.1, décision D12.1).</summary>
+    public TypeSaveResult CreateType(string? name, bool isSavings = false)
     {
         var validation = NameRules.Validate(name);
         if (!validation.IsValid)
@@ -44,13 +45,16 @@ public sealed class AccountRepository
             if (NameKeyTaken(connection, transaction, "account_types", validation.Name, excludingId: null))
                 return new TypeSaveResult(TypeSaveStatus.DuplicateName, null, NameError.None);
 
-            var type = InsertType(connection, transaction, validation.Name);
+            var type = InsertType(connection, transaction, validation.Name, isSavings);
             return new TypeSaveResult(TypeSaveStatus.Saved, type, NameError.None);
         });
     }
 
-    /// <summary>Renomme un type : les comptes qui l'utilisent y sont rattachés par identifiant, ils prennent donc le nouveau nom.</summary>
-    public TypeSaveResult RenameType(long id, string? name)
+    /// <summary>
+    /// Renomme un type : les comptes qui l'utilisent y sont rattachés par identifiant, ils prennent donc le nouveau nom. <paramref name="isSavings"/>,
+    /// s'il est fourni, change aussi le caractère « épargne » du type (et donc de tous ses comptes), dans la même transaction.
+    /// </summary>
+    public TypeSaveResult RenameType(long id, string? name, bool? isSavings = null)
     {
         var validation = NameRules.Validate(name);
         if (!validation.IsValid)
@@ -66,12 +70,14 @@ public sealed class AccountRepository
 
             connection.Run(
                 transaction,
-                "UPDATE account_types SET name = $name, name_key = $key WHERE id = $id;",
+                "UPDATE account_types SET name = $name, name_key = $key, is_savings = coalesce($savings, is_savings) WHERE id = $id;",
                 ("$name", validation.Name),
                 ("$key", NameRules.ComparisonKey(validation.Name)),
+                ("$savings", isSavings is { } flag ? (flag ? 1L : 0L) : null),
                 ("$id", id));
 
-            return new TypeSaveResult(TypeSaveStatus.Saved, new AccountType(id, validation.Name), NameError.None);
+            var saved = AccountRows.ReadTypes(connection, transaction).Single(type => type.Id == id);
+            return new TypeSaveResult(TypeSaveStatus.Saved, saved, NameError.None);
         });
     }
 
@@ -297,15 +303,16 @@ public sealed class AccountRepository
     private static bool TypeExists(SqliteConnection connection, SqliteTransaction transaction, long id) =>
         connection.Exists(transaction, "SELECT 1 FROM account_types WHERE id = $id;", ("$id", id));
 
-    private static AccountType InsertType(SqliteConnection connection, SqliteTransaction transaction, string name)
+    private static AccountType InsertType(SqliteConnection connection, SqliteTransaction transaction, string name, bool isSavings = false)
     {
         connection.Run(
             transaction,
-            "INSERT INTO account_types (name, name_key) VALUES ($name, $key);",
+            "INSERT INTO account_types (name, name_key, is_savings) VALUES ($name, $key, $savings);",
             ("$name", name),
-            ("$key", NameRules.ComparisonKey(name)));
+            ("$key", NameRules.ComparisonKey(name)),
+            ("$savings", isSavings ? 1L : 0L));
 
-        return new AccountType(connection.LastInsertedId(transaction), name);
+        return new AccountType(connection.LastInsertedId(transaction), name, isSavings);
     }
 
     private static Account InsertAccount(SqliteConnection connection, SqliteTransaction transaction, AccountInput input, long typeId, DateOnly createdOn)

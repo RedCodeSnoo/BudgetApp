@@ -28,10 +28,12 @@ public partial class TypeRowViewModel : ViewModelBase
 
     public string Name => Type.Name;
 
+    public bool IsSavings => Type.IsSavings;
+
     /// <summary>Nombre de comptes, actifs et archivés, qui utilisent le type.</summary>
     public string AccountCountText { get; }
 
-    public string RenameLabel => "Renommer le type " + Type.Name;
+    public string RenameLabel => "Modifier le type " + Type.Name;
 
     public string DeleteLabel => "Supprimer le type " + Type.Name;
 

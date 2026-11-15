@@ -18,12 +18,12 @@ internal static class AccountRows
 
     public static List<AccountType> ReadTypes(SqliteConnection connection, SqliteTransaction? transaction)
     {
-        using var command = connection.Command(transaction, "SELECT id, name FROM account_types;");
+        using var command = connection.Command(transaction, "SELECT id, name, is_savings FROM account_types;");
         using var reader = command.ExecuteReader();
 
         var types = new List<AccountType>();
         while (reader.Read())
-            types.Add(new AccountType(reader.GetInt64(0), reader.GetString(1)));
+            types.Add(new AccountType(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2) == 1));
 
         return types;
     }

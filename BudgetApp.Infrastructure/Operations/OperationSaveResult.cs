@@ -33,6 +33,9 @@ public enum OperationSaveStatus
 
     /// <summary>L'enveloppe choisie n'existe plus (phase 12) : rien n'est écrit.</summary>
     EnvelopeMissing,
+
+    /// <summary>Les sous-opérations sont refusées (voir <see cref="OperationSaveResult.SplitErrors"/>) : rien n'est écrit.</summary>
+    SplitInvalid,
 }
 
 /// <summary>
@@ -52,6 +55,9 @@ public sealed record OperationSaveResult(
     IReadOnlyList<OperationError> Errors)
 {
     public bool IsSaved => Status == OperationSaveStatus.Saved;
+
+    /// <summary>Les refus des sous-opérations quand <see cref="Status"/> vaut <see cref="OperationSaveStatus.SplitInvalid"/> ; sinon vide.</summary>
+    public IReadOnlyList<SplitError> SplitErrors { get; init; } = [];
 
     internal static OperationSaveResult Saved(Operation operation) => new(OperationSaveStatus.Saved, operation, []);
 

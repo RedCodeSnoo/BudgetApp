@@ -1,3 +1,4 @@
+using BudgetApp.Core.Monetary;
 using BudgetApp.Core.Operations;
 using BudgetApp.Infrastructure.Accounts;
 using BudgetApp.Infrastructure.Persistence;
@@ -54,7 +55,8 @@ public sealed class OperationRepository
     }
 
     /// <summary>Crée une opération. <paramref name="today"/> sert à la validation (date d'un ajustement) et de date de création et de modification.</summary>
-    public OperationSaveResult CreateOperation(OperationInput input, DateOnly today, EnvelopeChoice? envelope = null)
+    /// <param name="parts">Sous-opérations (§10) d'une dépense ou d'un revenu ; <c>null</c> ou vide : aucune.</param>
+    public OperationSaveResult CreateOperation(OperationInput input, DateOnly today, EnvelopeChoice? envelope = null, IReadOnlyList<SplitPart>? parts = null)
     {
         ArgumentNullException.ThrowIfNull(input);
 
@@ -67,8 +69,13 @@ public sealed class OperationRepository
             if (!EnvelopeExists(connection, transaction, valid.Type, envelope))
                 return OperationSaveResult.Failed(OperationSaveStatus.EnvelopeMissing);
 
+            var splitErrors = SplitRules.Validate(valid.Type, valid.Amount, parts ?? [], ReadCategoryKinds(connection, transaction));
+            if (splitErrors.Count > 0)
+                return OperationSaveResult.Failed(OperationSaveStatus.SplitInvalid) with { SplitErrors = splitErrors };
+
             var created = InsertValid(connection, transaction, valid, today);
             ApplyEnvelope(connection, transaction, created.Id, valid.Type, envelope);
+            WriteSplits(connection, transaction, created.Id, parts ?? []);
             return OperationSaveResult.Saved(created);
         });
     }
@@ -78,7 +85,11 @@ public sealed class OperationRepository
     /// Refusée si l'opération concerne un compte archivé, si son virement a perdu l'un de ses comptes (voir <see cref="UpdateKeptTransfer"/>),
     /// ou si le changement de type est interdit.
     /// </summary>
-    public OperationSaveResult UpdateOperation(long id, OperationInput input, DateOnly today, EnvelopeChoice? envelope = null)
+    /// <param name="parts">
+    /// Nouvelles sous-opérations (une liste vide les retire toutes) ; <c>null</c> : les sous-opérations existantes sont conservées, et revalidées
+    /// avec le nouveau montant et le nouveau type (une somme qui dépasserait le nouveau montant est refusée).
+    /// </param>
+    public OperationSaveResult UpdateOperation(long id, OperationInput input, DateOnly today, EnvelopeChoice? envelope = null, IReadOnlyList<SplitPart>? parts = null)
     {
         ArgumentNullException.ThrowIfNull(input);
 
@@ -106,8 +117,15 @@ public sealed class OperationRepository
             if (!EnvelopeExists(connection, transaction, valid.Type, envelope))
                 return OperationSaveResult.Failed(OperationSaveStatus.EnvelopeMissing);
 
+            var finalParts = parts ?? ReadSplits(connection, transaction, id);
+            var splitErrors = SplitRules.Validate(valid.Type, valid.Amount, finalParts, ReadCategoryKinds(connection, transaction));
+            if (splitErrors.Count > 0)
+                return OperationSaveResult.Failed(OperationSaveStatus.SplitInvalid) with { SplitErrors = splitErrors };
+
             var updated = UpdateValid(connection, transaction, id, current, valid, today);
             ApplyEnvelope(connection, transaction, id, valid.Type, envelope);
+            if (parts is not null)
+                WriteSplits(connection, transaction, id, parts);
             return OperationSaveResult.Saved(updated);
         });
     }
@@ -288,6 +306,59 @@ public sealed class OperationRepository
             connection.Run(transaction, "DELETE FROM operations WHERE id = $id;", ("$id", id));
             return new OperationDeleteResult(OperationDeleteStatus.Deleted);
         });
+    }
+
+    /// <summary>Les sous-opérations de toutes les opérations qui en ont, dans l'ordre de saisie (§10).</summary>
+    public IReadOnlyDictionary<long, IReadOnlyList<SplitPart>> GetSplits()
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.Command(null, "SELECT operation_id, name, category_id, amount_cents FROM operation_splits ORDER BY operation_id, position;");
+        using var reader = command.ExecuteReader();
+        var map = new Dictionary<long, List<SplitPart>>();
+        while (reader.Read())
+        {
+            var operationId = reader.GetInt64(0);
+            if (!map.TryGetValue(operationId, out var list))
+                map[operationId] = list = [];
+            list.Add(new SplitPart(reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetInt64(2), Money.FromCents(reader.GetInt64(3))));
+        }
+
+        return map.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<SplitPart>)pair.Value);
+    }
+
+    /// <summary>Les sous-opérations d'une opération (vide s'il n'y en a pas).</summary>
+    public IReadOnlyList<SplitPart> GetSplitsOf(long operationId)
+    {
+        using var connection = _database.OpenConnection();
+        return ReadSplits(connection, null, operationId);
+    }
+
+    private static List<SplitPart> ReadSplits(SqliteConnection connection, SqliteTransaction? transaction, long operationId)
+    {
+        using var command = connection.Command(
+            transaction, "SELECT name, category_id, amount_cents FROM operation_splits WHERE operation_id = $id ORDER BY position;", ("$id", operationId));
+        using var reader = command.ExecuteReader();
+        var list = new List<SplitPart>();
+        while (reader.Read())
+            list.Add(new SplitPart(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetInt64(1), Money.FromCents(reader.GetInt64(2))));
+        return list;
+    }
+
+    private static Dictionary<long, Core.Categories.CategoryKind> ReadCategoryKinds(SqliteConnection connection, SqliteTransaction transaction) =>
+        OperationRows.ReadContext(connection, transaction, DateOnly.MinValue).Categories.ToDictionary(pair => pair.Key, pair => pair.Value);
+
+    private static void WriteSplits(SqliteConnection connection, SqliteTransaction transaction, long operationId, IReadOnlyList<SplitPart> parts)
+    {
+        connection.Run(transaction, "DELETE FROM operation_splits WHERE operation_id = $id;", ("$id", operationId));
+        for (var position = 0; position < parts.Count; position++)
+        {
+            var part = parts[position];
+            connection.Run(
+                transaction,
+                "INSERT INTO operation_splits (operation_id, position, name, category_id, amount_cents) VALUES ($operation, $position, $name, $category, $amount);",
+                ("$operation", operationId), ("$position", (long)position), ("$name", SplitRules.NormalizeName(part.Name)),
+                ("$category", part.CategoryId), ("$amount", part.Amount.Cents));
+        }
     }
 
     /// <summary>L'enveloppe d'une opération, ou <c>null</c>.</summary>

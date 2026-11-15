@@ -28,6 +28,12 @@
                                 <TextBlock Text="Prévue" FontSize="{DynamicResource FontSizeCaption}"
                                            Foreground="{DynamicResource WarningTextBrush}" />
                             </Border>
+                            <Border IsVisible="{Binding HasDetailBadge}" Padding="8,1" CornerRadius="10" VerticalAlignment="Center"
+                                    Background="{DynamicResource NavHoverBrush}"
+                                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1">
+                                <TextBlock Text="Détaillée" FontSize="{DynamicResource FontSizeCaption}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </Border>
                             <Border IsVisible="{Binding HasTypeBadge}" Padding="8,1" CornerRadius="10" VerticalAlignment="Center"
                                     Background="{DynamicResource NavHoverBrush}"
                                     BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1">
@@ -37,6 +43,8 @@
                         </StackPanel>
                         <TextBlock Text="{Binding Detail}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}"
                                    TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding OriginText}" IsVisible="{Binding IsPart}" Classes="secondary"
+                                   FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
                     </StackPanel>
 
                     <TextBlock Grid.Column="2" Text="{Binding AmountText}" FontWeight="SemiBold" VerticalAlignment="Top"
@@ -48,7 +56,7 @@
                                 ToolTip.Tip="Modifier" AutomationProperties.Name="{Binding EditLabel}">
                             <controls:Icon Kind="pencil" />
                         </Button>
-                        <Button Classes="icon-action" Command="{Binding DeleteCommand}" IsVisible="{Binding CanAct}"
+                        <Button Classes="icon-action" Command="{Binding DeleteCommand}" IsVisible="{Binding CanDelete}"
                                 ToolTip.Tip="Supprimer" AutomationProperties.Name="{Binding DeleteLabel}">
                             <controls:Icon Kind="trash" />
                         </Button>

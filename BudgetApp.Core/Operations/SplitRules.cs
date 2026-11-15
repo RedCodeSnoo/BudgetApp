@@ -5,7 +5,7 @@ using BudgetApp.Core.Monetary;
 namespace BudgetApp.Core.Operations;
 
 /// <summary>Une sous-opération (§10) : nom, montant strictement positif, catégorie ; elle a la date et le compte de l'opération parente.</summary>
-public sealed record SplitPart(string Name, long CategoryId, Money Amount);
+public sealed record SplitPart(string Name, long? CategoryId, Money Amount);
 
 /// <summary>Une ligne de montant détaillé rattachée à une catégorie (part d'une sous-opération, ou reste non détaillé).</summary>
 public sealed record SplitLine(long? CategoryId, Money Amount);
@@ -82,7 +82,7 @@ public static class SplitRules
             else
                 total += part.Amount.Cents;
 
-            if (!categories.TryGetValue(part.CategoryId, out var kind))
+            if (part.CategoryId is not { } categoryId || !categories.TryGetValue(categoryId, out var kind))
                 AddOnce(errors, SplitError.CategoryMissing);
             else if (kind != expectedKind)
                 AddOnce(errors, SplitError.CategoryKindMismatch);

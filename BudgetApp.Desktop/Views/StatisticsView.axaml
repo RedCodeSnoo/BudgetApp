@@ -1,0 +1,172 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             x:Class="BudgetApp.Desktop.Views.StatisticsView"
+             x:DataType="vm:StatisticsViewModel">
+    <UserControl.Resources>
+        <DataTemplate x:Key="ChoiceTemplate" x:DataType="vm:FilterChoiceViewModel">
+            <TextBlock Text="{Binding Label}" />
+        </DataTemplate>
+        <DataTemplate x:Key="KindTemplate" x:DataType="vm:PeriodKindChoice">
+            <TextBlock Text="{Binding Label}" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="ShareTemplate" x:DataType="vm:ShareItem">
+            <Grid ColumnDefinitions="180,*,120,70" ColumnSpacing="12" Margin="0,3">
+                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                <ProgressBar Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Bar}" Height="8" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding AmountText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="{Binding PercentText}" Classes="secondary" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+        </DataTemplate>
+
+        <!-- Un mois : deux barres (revenus puis dépenses, ou versements puis retraits) avec les montants écrits. -->
+        <DataTemplate x:Key="MonthTemplate" x:DataType="vm:MonthItem">
+            <Grid ColumnDefinitions="140,*,120,120,130" RowDefinitions="Auto,Auto" ColumnSpacing="12" Margin="0,4">
+                <TextBlock Grid.RowSpan="2" Text="{Binding MonthText}" Classes="secondary" VerticalAlignment="Center" />
+                <ProgressBar Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding IncomeBar}" Height="6" Classes="income" />
+                <ProgressBar Grid.Column="1" Grid.Row="1" Minimum="0" Maximum="100" Value="{Binding ExpenseBar}" Height="6" Margin="0,3,0,0" Classes="expense" />
+                <TextBlock Grid.Column="2" Grid.RowSpan="2" Text="{Binding IncomeText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Grid.RowSpan="2" Text="{Binding ExpenseText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="4" Grid.RowSpan="2" Text="{Binding NetText}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"
+                           Classes.negative="{Binding IsNegative}" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="BalanceTemplate" x:DataType="vm:BalanceItem">
+            <Grid ColumnDefinitions="140,*" Margin="0,2">
+                <TextBlock Text="{Binding MonthText}" Classes="secondary" />
+                <TextBlock Grid.Column="1" Text="{Binding BalanceText}" HorizontalAlignment="Right" Classes.negative="{Binding IsNegative}" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.negative">
+            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+        </Style>
+        <Style Selector="ProgressBar.income">
+            <Setter Property="Foreground" Value="{DynamicResource IncomeBrush}" />
+        </Style>
+        <Style Selector="ProgressBar.expense">
+            <Setter Property="Foreground" Value="{DynamicResource ExpenseBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel Spacing="24">
+        <controls:PageHeader Title="Statistiques" Subtitle="Vos données réelles : opérations effectives, sans virements internes ni ajustements" />
+
+        <Border Classes="card" IsVisible="{Binding HasLoadError}">
+            <controls:AlertBadge Level="Danger" Text="{Binding LoadError}" />
+        </Border>
+
+        <Border Classes="card">
+            <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Période" FontWeight="SemiBold" />
+                        <ComboBox ItemsSource="{Binding KindChoices}" SelectedItem="{Binding SelectedKind}" ItemTemplate="{StaticResource KindTemplate}"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Genre de période" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Text="Compte" FontWeight="SemiBold" />
+                        <ComboBox ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}" ItemTemplate="{StaticResource ChoiceTemplate}"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Compte" />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                    <Button Classes="icon-action" Command="{Binding PreviousPeriodCommand}" ToolTip.Tip="Période précédente" AutomationProperties.Name="Période précédente">
+                        <controls:Icon Kind="chevron-left" />
+                    </Button>
+                    <TextBlock Grid.Column="1" Text="{Binding PeriodText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" />
+                    <Button Grid.Column="2" Content="Période en cours" Command="{Binding CurrentPeriodCommand}" />
+                    <Button Grid.Column="3" Classes="icon-action" Command="{Binding NextPeriodCommand}" ToolTip.Tip="Période suivante" AutomationProperties.Name="Période suivante">
+                        <controls:Icon Kind="chevron-right" />
+                    </Button>
+                </Grid>
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Revenus" />
+                        <TextBlock Text="{Binding IncomeText}" FontWeight="SemiBold" FontSize="20" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Dépenses" />
+                        <TextBlock Text="{Binding ExpenseText}" FontWeight="SemiBold" FontSize="20" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Différence (revenus − dépenses)" />
+                        <TextBlock Text="{Binding NetText}" FontWeight="SemiBold" FontSize="20" Classes.negative="{Binding IsNetNegative}" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+            <StackPanel Spacing="8">
+                <TextBlock Classes="section-title" Text="Dépenses par catégorie, de la plus coûteuse à la moins coûteuse" />
+                <TextBlock Classes="secondary" Text="Aucune dépense sur cette période." IsVisible="{Binding !HasShares}" />
+                <ItemsControl ItemsSource="{Binding Shares}" ItemTemplate="{StaticResource ShareTemplate}" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                           Text="Les sous-opérations sont comptées dans leur catégorie ; le reste non détaillé reste dans la catégorie de l'opération." />
+            </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+            <StackPanel Spacing="8">
+                <TextBlock Classes="section-title" Text="{Binding TrendTitle}" />
+                <Grid ColumnDefinitions="140,*,120,120,130" ColumnSpacing="12">
+                    <TextBlock Grid.Column="2" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Revenus" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="3" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Dépenses" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="4" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Différence" HorizontalAlignment="Right" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Months}" ItemTemplate="{StaticResource MonthTemplate}" />
+                <TextBlock Classes="secondary" Text="{Binding AverageText}" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+            <StackPanel Spacing="8">
+                <TextBlock Classes="section-title" Text="{Binding BalanceTitle}" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding Balances}" ItemTemplate="{StaticResource BalanceTemplate}" />
+            </StackPanel>
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding HasSavings}">
+            <StackPanel Spacing="8">
+                <TextBlock Classes="section-title" Text="Épargne (présentée à part des revenus et des dépenses)" />
+                <Grid ColumnDefinitions="140,*,120,120,130" ColumnSpacing="12">
+                    <TextBlock Grid.Column="2" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Versements" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="3" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Retraits" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="4" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Total épargne" HorizontalAlignment="Right" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding SavingsMonths}" ItemTemplate="{StaticResource MonthTemplate}" />
+            </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+            <StackPanel Spacing="8">
+                <TextBlock Classes="section-title" Text="Budgets et dépenses" />
+                <TextBlock Classes="secondary" Text="{Binding BudgetNote}" TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12" IsVisible="{Binding HasBudgetComparison}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Budgété" />
+                        <TextBlock Text="{Binding BudgetedText}" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Dépensé (avec budget)" />
+                        <TextBlock Text="{Binding SpentWithBudgetText}" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Reste" />
+                        <TextBlock Text="{Binding BudgetRemainingText}" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Dépensé (sans budget)" />
+                        <TextBlock Text="{Binding SpentWithoutBudgetText}" FontWeight="SemiBold" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

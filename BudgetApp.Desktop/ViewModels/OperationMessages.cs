@@ -66,6 +66,20 @@ internal static class OperationMessages
     public static string AdjustmentSummary(string dateText, string balanceBefore, string observed, string amount, bool amountKept) =>
         $"Solde du compte au {dateText} : {balanceBefore}\nSolde constaté : {observed}\n{(amountKept ? "Écart conservé" : "Écart enregistré")} : {amount}";
 
+    /// <summary>Les refus des sous-opérations (§10, décisions D13.1 à D13.3), en une phrase par refus.</summary>
+    public static string ForSplits(System.Collections.Generic.IEnumerable<SplitError> errors) => string.Join(" ", System.Linq.Enumerable.Select(errors, error => error switch
+    {
+        SplitError.NotAllowedForType => "Seules les dépenses et les revenus peuvent être détaillés.",
+        SplitError.NameEmpty => "Chaque sous-opération doit avoir un nom.",
+        SplitError.NameTooLong => "Le nom d'une sous-opération ne doit pas dépasser 100 caractères.",
+        SplitError.NameInvalid => "Le nom d'une sous-opération contient des caractères non autorisés.",
+        SplitError.AmountNotPositive => "Le montant d'une sous-opération doit être supérieur à zéro.",
+        SplitError.CategoryMissing => "Chaque sous-opération doit avoir une catégorie.",
+        SplitError.CategoryKindMismatch => "La catégorie d'une sous-opération doit être du même type que l'opération (dépense ou revenu).",
+        SplitError.TotalExceedsParent => "La somme des sous-opérations dépasse le montant de l'opération.",
+        _ => "Les sous-opérations ne sont pas valides.",
+    }));
+
     public static string ForCategory(OperationError error) => error switch
     {
         OperationError.CategoryMissing => "Cette catégorie n'existe plus. Choisissez-en une autre ou aucune.",

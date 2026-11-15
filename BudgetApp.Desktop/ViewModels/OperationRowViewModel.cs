@@ -25,17 +25,25 @@ public sealed partial class OperationRowViewModel : ViewModelBase
         IReadOnlyDictionary<long, string> categoryNames,
         IReadOnlyDictionary<long, AccountState> accountStates,
         Func<OperationRowViewModel, Task> edit,
-        Func<OperationRowViewModel, Task> delete)
+        Func<OperationRowViewModel, Task> delete,
+        SplitPart? part = null,
+        bool hasParts = false)
     {
         Operation = operation;
+        Part = part;
         _edit = edit;
         _delete = delete;
         DateText = FrenchDate.Format(operation.Date);
         IsLocked = OperationLock.IsLockedByArchivedAccount(operation, accountStates);
         CanAct = !IsLocked;
         IsPlanned = OperationStatus.StateOn(operation.Date, today) == OperationState.Planned;
-        Detail = BuildDetail(operation, accountNames, categoryNames);
-        (AmountText, IsIncome, IsExpense) = BuildAmount(operation);
+
+        // Une sous-opération est présentée comme une ligne à part : son nom, sa catégorie, son montant, et l'opération parente en rappel (§10.2).
+        var shown = part is null ? operation : operation with { Description = part.Name, Amount = part.Amount, CategoryId = part.CategoryId };
+        Detail = BuildDetail(shown, accountNames, categoryNames);
+        (AmountText, IsIncome, IsExpense) = BuildAmount(shown);
+        OriginText = part is null ? string.Empty : "↳ " + operation.Description;
+        HasDetailBadge = part is null && hasParts;
         TypeBadge = operation.Type switch
         {
             OperationType.Transfer => "Virement",
@@ -44,9 +52,24 @@ public sealed partial class OperationRowViewModel : ViewModelBase
         };
     }
 
+    /// <summary>L'opération (l'opération parente pour une sous-opération : c'est elle qui s'ouvre et se modifie).</summary>
     public Operation Operation { get; }
 
-    public string Description => Operation.Description;
+    /// <summary>La sous-opération présentée par cette ligne, ou <c>null</c>.</summary>
+    public SplitPart? Part { get; }
+
+    public string Description => Part?.Name ?? Operation.Description;
+
+    /// <summary>« ↳ Courses du samedi » pour une sous-opération ; vide sinon.</summary>
+    public string OriginText { get; }
+
+    public bool IsPart => Part is not null;
+
+    /// <summary>Une opération détaillée en sous-opérations porte l'étiquette « Détaillée ».</summary>
+    public bool HasDetailBadge { get; }
+
+    /// <summary>Une sous-opération se supprime depuis son opération parente : sa ligne ne propose que « Modifier » (qui ouvre le parent).</summary>
+    public bool CanDelete => CanAct && Part is null;
 
     public string DateText { get; }
 

@@ -67,6 +67,63 @@ public sealed record OperationFilter(
         return operations.Where(operation => Matches(operation, words, accountNames, categoryNames)).ToList();
     }
 
+    /// <summary>
+    /// Filtre en tenant compte des sous-opérations (§10.2). Sans filtre de catégorie, le résultat est celui de <see cref="Apply"/> (la recherche de
+    /// texte porte aussi sur les noms des sous-opérations). Avec un filtre de catégorie (ou « sans catégorie »), une sous-opération de cette catégorie
+    /// est un résultat distinct, placé juste après la place de son opération parente : la date, le compte et le type sont ceux du parent, le montant
+    /// est celui de la sous-opération. L'opération parente reste trouvée par sa propre catégorie.
+    /// </summary>
+    public IReadOnlyList<OperationMatch> ApplyWithParts(
+        IEnumerable<Operation> operations,
+        IReadOnlyDictionary<long, IReadOnlyList<SplitPart>> splits,
+        IReadOnlyDictionary<long, string> accountNames,
+        IReadOnlyDictionary<long, string> categoryNames)
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+        ArgumentNullException.ThrowIfNull(splits);
+        ArgumentNullException.ThrowIfNull(accountNames);
+        ArgumentNullException.ThrowIfNull(categoryNames);
+        if (CategoryId is not null && WithoutCategory)
+            throw new ArgumentException("Une catégorie précise et « sans catégorie » ne peuvent pas être demandées ensemble.", nameof(CategoryId));
+
+        var words = SearchWords(Text);
+        var byCategory = CategoryId is not null || WithoutCategory;
+        var results = new List<OperationMatch>();
+        foreach (var operation in operations)
+        {
+            var parts = splits.TryGetValue(operation.Id, out var found) ? found : [];
+            if (Matches(operation, words, accountNames, categoryNames, parts))
+                results.Add(new OperationMatch(operation, null));
+
+            if (!byCategory)
+                continue;
+
+            foreach (var part in parts)
+            {
+                var asLine = operation with { Description = part.Name, Amount = part.Amount, CategoryId = part.CategoryId };
+                if (Matches(asLine, words, accountNames, categoryNames, []))
+                    results.Add(new OperationMatch(operation, part));
+            }
+        }
+
+        return results;
+    }
+
+    private bool Matches(
+        Operation operation,
+        string[] words,
+        IReadOnlyDictionary<long, string> accountNames,
+        IReadOnlyDictionary<long, string> categoryNames,
+        IReadOnlyList<SplitPart> parts)
+    {
+        if (!Matches(operation, [], accountNames, categoryNames))
+            return false;
+        if (words.Length == 0)
+            return true;
+        var extra = string.Join(' ', parts.Select(part => part.Name));
+        return ContainsAllWords(operation with { Description = operation.Description + " " + extra }, words, accountNames, categoryNames);
+    }
+
     private bool Matches(
         Operation operation,
         string[] words,
@@ -128,3 +185,6 @@ public sealed record OperationFilter(
             ? []
             : NameRules.SortKey(text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 }
+
+/// <summary>Un résultat de recherche : une opération, ou l'une de ses sous-opérations (<see cref="Part"/> non nul) présentée à part (§10.2).</summary>
+public sealed record OperationMatch(Operation Operation, SplitPart? Part);

@@ -107,7 +107,7 @@ public partial class BudgetsViewModel : ViewModelBase, IRefreshablePage
         {
             _categoryList = _categories.GetCategories();
             _budgetList = _budgets.GetBudgets();
-            _lines = SpendingLines.From(_operations.GetOperations(), Today());
+            _lines = SpendingLines.From(_operations.GetOperations(), Today(), _operations.GetSplits());
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {

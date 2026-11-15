@@ -72,7 +72,7 @@ internal static class OperationRows
     public static bool CategoryIsUsed(SqliteConnection connection, SqliteTransaction? transaction, long categoryId) =>
         connection.Exists(
             transaction,
-            "SELECT 1 FROM operations WHERE category_id = $id UNION ALL SELECT 1 FROM series WHERE category_id = $id LIMIT 1;",
+            "SELECT 1 FROM operations WHERE category_id = $id UNION ALL SELECT 1 FROM series WHERE category_id = $id UNION ALL SELECT 1 FROM operation_splits WHERE category_id = $id LIMIT 1;",
             ("$id", categoryId));
 
     private static Operation ReadOperation(SqliteDataReader reader)

@@ -47,6 +47,7 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
     private IReadOnlyList<Account> _accountList = [];
     private IReadOnlyList<Category> _categoryList = [];
     private IReadOnlyList<Operation> _operationList = [];
+    private IReadOnlyDictionary<long, IReadOnlyList<SplitPart>> _splits = new Dictionary<long, IReadOnlyList<SplitPart>>();
     private IReadOnlyList<Budget> _budgetList = [];
     private DatePeriod _month;
     private bool _ready;
@@ -160,6 +161,7 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
             _accountList = _accounts.GetAccounts();
             _categoryList = _categories.GetCategories();
             _operationList = _operations.GetOperations();
+            _splits = _operations.GetSplits();
             _budgetList = _budgets.GetBudgets();
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
@@ -314,7 +316,7 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
     {
         // Les budgets se comparent sur toutes les dépenses de la catégorie (§11) : le filtre de compte ne s'y applique pas.
         _ = accountId;
-        var lines = SpendingLines.From(_operationList, today);
+        var lines = SpendingLines.From(_operationList, today, _splits);
         var overview = BudgetOverview.Build(BudgetPeriodKind.Monthly, _month, _categoryList, _budgetList, lines);
         BudgetRows = overview.Lines
             .Where(line => line.Status is not null)

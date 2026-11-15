@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -133,8 +134,112 @@ public partial class OperationFormViewModel : ViewModelBase
 
         CategoryChoices = BuildCategoryChoices();
         SelectedCategory = CategoryChoices.FirstOrDefault(choice => choice.Id is not null && choice.Id == editing?.CategoryId) ?? CategoryChoices[0];
+        LoadParts();
         UpdatePlannedNotice();
         UpdateAdjustmentSummary();
+    }
+
+    /// <summary>Sous-opérations en cours de saisie (§10) : dépense et revenu seulement.</summary>
+    public ObservableCollection<SplitPartRowViewModel> Parts { get; } = [];
+
+    public bool ShowParts => _type is OperationType.Expense or OperationType.Income;
+
+    public bool HasParts => Parts.Count > 0;
+
+    /// <summary>« Détaillé : … · Reste dans la catégorie principale : … » ; vide sans sous-opération ou tant qu'un montant est illisible.</summary>
+    [ObservableProperty]
+    public partial string PartsSummary { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPartsError))]
+    public partial string PartsError { get; set; } = string.Empty;
+
+    public bool HasPartsError => PartsError.Length > 0;
+
+    [RelayCommand]
+    private void AddPart()
+    {
+        Parts.Add(NewPart());
+        OnPropertyChanged(nameof(HasParts));
+        UpdatePartsSummary();
+    }
+
+    private SplitPartRowViewModel NewPart() => new(BuildPartCategoryChoices(), RemovePart, UpdatePartsSummary);
+
+    private void RemovePart(SplitPartRowViewModel part)
+    {
+        Parts.Remove(part);
+        OnPropertyChanged(nameof(HasParts));
+        UpdatePartsSummary();
+    }
+
+    private void LoadParts()
+    {
+        if (_editing is null || !ShowParts)
+            return;
+
+        IReadOnlyList<SplitPart> stored;
+        try
+        {
+            stored = _repository.GetSplitsOf(_editing.Id);
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            stored = [];
+            GeneralError = "Les sous-opérations n'ont pas pu être lues.";
+        }
+
+        foreach (var part in stored)
+        {
+            var row = NewPart();
+            row.Name = part.Name;
+            row.AmountText = MoneyFormatter.Format(part.Amount);
+            row.SelectedCategory = row.CategoryChoices.FirstOrDefault(c => c.Id is not null && c.Id == part.CategoryId) ?? row.CategoryChoices[0];
+            Parts.Add(row);
+        }
+
+        OnPropertyChanged(nameof(HasParts));
+        UpdatePartsSummary();
+    }
+
+    // Catégories d'une sous-opération : celles du type de l'opération ; « Choisir… » oblige à en choisir une (décision D13.1).
+    private IReadOnlyList<FilterChoiceViewModel> BuildPartCategoryChoices() =>
+        new[] { FilterChoiceViewModel.All("Choisir une catégorie") }
+            .Concat(OperationCategoryChoices.For(_type, _categories, null)
+                .Select(category => FilterChoiceViewModel.ForId(
+                    category.State == CategoryState.Inactive ? category.Name + " (inactive)" : category.Name, category.Id)))
+            .ToList();
+
+    private void UpdatePartsSummary()
+    {
+        if (Parts.Count == 0 || MoneyParser.Parse(AmountText) is not { IsSuccess: true } parent)
+        {
+            PartsSummary = string.Empty;
+            return;
+        }
+
+        Int128 total = 0;
+        foreach (var part in Parts)
+        {
+            if (MoneyParser.Parse(part.AmountText) is not { IsSuccess: true } amount)
+            {
+                PartsSummary = string.Empty;
+                return;
+            }
+
+            total += amount.Value.Cents;
+        }
+
+        if (total > long.MaxValue)
+        {
+            PartsSummary = string.Empty;
+            return;
+        }
+
+        var rest = (Int128)parent.Value.Cents - total;
+        PartsSummary = rest < 0
+            ? $"Détaillé : {MoneyFormatter.Format(Money.FromCents((long)total))}, soit plus que le montant de l'opération."
+            : $"Détaillé : {MoneyFormatter.Format(Money.FromCents((long)total))} · Reste dans la catégorie principale : {MoneyFormatter.Format(Money.FromCents((long)rest))}";
     }
 
     /// <summary>Demande la fermeture de la fenêtre : <c>true</c> si quelque chose a été enregistré, <c>false</c> sinon.</summary>
@@ -394,7 +499,11 @@ public partial class OperationFormViewModel : ViewModelBase
         UpdateAdjustmentSummary();
     }
 
-    partial void OnAmountTextChanged(string value) => UpdateAdjustmentSummary();
+    partial void OnAmountTextChanged(string value)
+    {
+        UpdateAdjustmentSummary();
+        UpdatePartsSummary();
+    }
 
     partial void OnSelectedAccountChanged(FilterChoiceViewModel? value) => UpdateAdjustmentSummary();
 
@@ -448,6 +557,24 @@ public partial class OperationFormViewModel : ViewModelBase
             }
         }
 
+        List<SplitPart>? parts = null;
+        if (ShowParts && !IsKept)
+        {
+            parts = [];
+            foreach (var row in Parts)
+            {
+                var partAmount = MoneyParser.Parse(row.AmountText);
+                if (!partAmount.IsSuccess)
+                {
+                    PartsError = "Le montant d'une sous-opération est illisible : " + AccountMessages.For(partAmount.Error!.Value);
+                    invalid = true;
+                    break;
+                }
+
+                parts.Add(new SplitPart(row.Name, row.SelectedCategory?.Id, partAmount.Value));
+            }
+        }
+
         if (invalid)
             return;
 
@@ -481,8 +608,8 @@ public partial class OperationFormViewModel : ViewModelBase
                 var input = new OperationInput(_type, date, Description, amount.Value, accountId, destinationId, categoryId, Note, null, null);
                 var envelope = ShowEnvelope ? new EnvelopeChoice(SelectedEnvelope?.Id) : null;
                 result = _editing is null
-                    ? _repository.CreateOperation(input, today, envelope)
-                    : _repository.UpdateOperation(_editing.Id, input, today, envelope);
+                    ? _repository.CreateOperation(input, today, envelope, parts)
+                    : _repository.UpdateOperation(_editing.Id, input, today, envelope, parts);
             }
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
@@ -511,6 +638,9 @@ public partial class OperationFormViewModel : ViewModelBase
                 break;
             case OperationSaveStatus.BalanceOverflow:
                 GeneralError = OperationMessages.BalanceOverflow;
+                break;
+            case OperationSaveStatus.SplitInvalid:
+                PartsError = OperationMessages.ForSplits(result.SplitErrors);
                 break;
             case OperationSaveStatus.EnvelopeMissing:
                 GeneralError = "L'enveloppe choisie n'existe plus. Choisissez-en une autre ou « Aucune ».";
@@ -562,6 +692,15 @@ public partial class OperationFormViewModel : ViewModelBase
         OnPropertyChanged(nameof(AccountLabel));
         OnPropertyChanged(nameof(AmountLabel));
         OnPropertyChanged(nameof(ShowEnvelope));
+        OnPropertyChanged(nameof(ShowParts));
+
+        // Les catégories des sous-opérations suivent le type : une catégorie devenue incompatible est retirée (à choisir de nouveau).
+        foreach (var part in Parts)
+        {
+            var previousCategory = part.SelectedCategory?.Id;
+            part.CategoryChoices = BuildPartCategoryChoices();
+            part.SelectedCategory = part.CategoryChoices.FirstOrDefault(c => c.Id is not null && c.Id == previousCategory) ?? part.CategoryChoices[0];
+        }
 
         CategoryChoices = BuildCategoryChoices();
         SelectedCategory = CategoryChoices[0];
@@ -636,6 +775,7 @@ public partial class OperationFormViewModel : ViewModelBase
         ReasonError = string.Empty;
         NoteError = string.Empty;
         GeneralError = string.Empty;
+        PartsError = string.Empty;
     }
 
     private void ShowErrors(IEnumerable<OperationError> errors)

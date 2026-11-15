@@ -128,6 +128,36 @@
                 </StackPanel>
             </Grid>
 
+            <!-- Sous-opérations (§10) : le reste non détaillé reste dans la catégorie principale. -->
+            <StackPanel Spacing="8" IsVisible="{Binding ShowParts}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Sous-opérations (facultatives)" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="Ajouter une sous-opération" Command="{Binding AddPartCommand}" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Parts}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SplitPartRowViewModel">
+                            <Grid ColumnDefinitions="*,110,170,Auto" ColumnSpacing="8" Margin="0,0,0,6">
+                                <TextBox Text="{Binding Name}" PlaceholderText="Nom" AutomationProperties.Name="Nom de la sous-opération" />
+                                <TextBox Grid.Column="1" Text="{Binding AmountText}" PlaceholderText="0,00" AutomationProperties.Name="Montant de la sous-opération" />
+                                <ComboBox Grid.Column="2" ItemsSource="{Binding CategoryChoices}" SelectedItem="{Binding SelectedCategory}"
+                                          HorizontalAlignment="Stretch" AutomationProperties.Name="Catégorie de la sous-opération">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:FilterChoiceViewModel">
+                                            <TextBlock Text="{Binding Label}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <Button Grid.Column="3" Content="Retirer" Command="{Binding RemoveCommand}" AutomationProperties.Name="Retirer la sous-opération" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding PartsSummary}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding PartsError}" IsVisible="{Binding HasPartsError}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+            </StackPanel>
+
             <StackPanel Spacing="6" IsVisible="{Binding ShowEnvelope}">
                 <TextBlock Text="Enveloppe (facultative)" FontWeight="SemiBold" />
                 <ComboBox ItemsSource="{Binding EnvelopeChoices}" SelectedItem="{Binding SelectedEnvelope}"

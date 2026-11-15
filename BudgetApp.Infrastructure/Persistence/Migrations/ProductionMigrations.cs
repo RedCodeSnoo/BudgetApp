@@ -33,7 +33,24 @@ public static class ProductionMigrations
         new Migration(4, "CreateBudgets", CreateBudgetsSql),
         new Migration(5, "CreateSeries", CreateSeriesSql),
         new Migration(6, "CreateSavingsAndEnvelopes", CreateSavingsAndEnvelopesSql),
+        new Migration(7, "CreateOperationSplits", CreateOperationSplitsSql),
     });
+
+    // Migration 7 (phase 13) : sous-opérations (§10) d'une dépense ou d'un revenu, dans l'ordre de saisie. Supprimer l'opération supprime ses
+    // sous-opérations ; supprimer une catégorie laisse la sous-opération « sans catégorie » (comme une opération, point 25(e)).
+    private const string CreateOperationSplitsSql = """
+    CREATE TABLE operation_splits (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        operation_id INTEGER NOT NULL REFERENCES operations (id) ON DELETE CASCADE,
+        position     INTEGER NOT NULL CHECK (typeof(position) = 'integer' AND position >= 0),
+        name         TEXT NOT NULL CHECK (length(name) > 0),
+        category_id  INTEGER REFERENCES categories (id) ON DELETE SET NULL,
+        amount_cents INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents > 0),
+        UNIQUE (operation_id, position)
+    );
+
+    CREATE INDEX operation_splits_category ON operation_splits (category_id);
+    """;
 
     // Migration 6 (phase 12) : marque « épargne » des types de comptes (0 ou 1, décision D12.1) ; enveloppes virtuelles (§7.5), leurs
     // contributions et retraits, et l'affectation d'une opération à zéro ou une enveloppe (clé primaire sur l'opération). Supprimer une

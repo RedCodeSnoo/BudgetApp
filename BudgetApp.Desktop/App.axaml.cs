@@ -144,7 +144,10 @@ public partial class App : Application
             // Le formulaire d'opération propose les enveloppes (phase 12) depuis la page Opérations et le tableau de bord.
             operations.EnvelopeSource = () => envelopeRepository.GetData().Envelopes;
             home.EnvelopeSource = () => envelopeRepository.GetData().Envelopes;
-            var pages = new MainPages(Dashboard: home, Recurring: recurring, Savings: savings, Budgets: budgets);
+            var budgetSavings = new BudgetSavingsViewModel(operationRepository, repository, categoryRepository, budgetRepository, TimeProvider.System);
+            var statistics = new StatisticsViewModel(operationRepository, repository, categoryRepository, budgetRepository, TimeProvider.System);
+            var pages = new MainPages(
+                Dashboard: home, Recurring: recurring, Savings: savings, Budgets: budgets, BudgetSavings: budgetSavings, Statistics: statistics);
             MainViewModel? main = null;
             SettingsViewModel? settingsPage = null;
             var data = new DataManagementViewModel(

@@ -21,6 +21,7 @@ public class ProductionMigrationsTests
         [4] = "f945614dd349ddb6e9f16c4fd4fb398d12383fe3db287e47bcca280a715a1e13", // CreateBudgets (phase 8)
         [5] = "7ab5aedf8fdd08ba48452c972a375a33249150090c9e38ea053844c1103c909e", // CreateSeries (phase 11)
         [6] = "e3a717688cb7bab93b71de3a08024df64feab022402a149bb9ef2fb7b636fe5f", // CreateSavingsAndEnvelopes (phase 12)
+        [7] = "06fa75313ff6d10007d7305b2f1c45cd584573516bf67226491eac86cf3c9eef", // CreateOperationSplits (phase 13)
     };
 
     // Empreinte SHA-256 du SQL, les fins de ligne CRLF et CR étant d'abord ramenées à LF pour que l'empreinte
@@ -82,7 +83,7 @@ public class ProductionMigrationsTests
     }
 
     // Les migrations livrées, dans l'ordre : toute nouvelle migration s'ajoute à la fin de cette liste et des empreintes.
-    private static readonly string[] ExpectedNames = ["CreateAccounts", "CreateCategories", "CreateOperations", "CreateBudgets", "CreateSeries", "CreateSavingsAndEnvelopes"];
+    private static readonly string[] ExpectedNames = ["CreateAccounts", "CreateCategories", "CreateOperations", "CreateBudgets", "CreateSeries", "CreateSavingsAndEnvelopes", "CreateOperationSplits"];
 
     [Fact]
     public void Chaque_migration_livree_a_son_empreinte_et_ne_change_jamais()

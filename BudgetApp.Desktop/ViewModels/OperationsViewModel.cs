@@ -42,7 +42,8 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
     private IReadOnlyList<Category> _categoryList = [];
     private IReadOnlyDictionary<long, AccountState> _accountStates = new Dictionary<long, AccountState>();
     private IReadOnlyList<Operation> _all = [];
-    private IReadOnlyList<Operation> _matching = [];
+    private IReadOnlyList<OperationMatch> _matching = [];
+    private IReadOnlyDictionary<long, IReadOnlyList<SplitPart>> _splits = new Dictionary<long, IReadOnlyList<SplitPart>>();
     private IReadOnlyDictionary<long, string> _accountNames = new Dictionary<long, string>();
     private IReadOnlyDictionary<long, string> _categoryNames = new Dictionary<long, string>();
     private DateOnly _today;
@@ -157,7 +158,6 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial string MoreText { get; set; } = string.Empty;
 
-    /// <summary>Relit les opérations, les comptes et les catégories dans la base et reconstruit la page en gardant les filtres.</summary>
     /// <summary>
     /// Enveloppes proposées dans le formulaire d'opération (phase 12) ; <c>null</c> : aucun choix d'enveloppe. Une panne de lecture n'empêche pas
     /// de saisir l'opération : le choix d'enveloppe est alors simplement absent.
@@ -178,6 +178,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
         }
     }
 
+    /// <summary>Relit les opérations, les comptes et les catégories dans la base et reconstruit la page en gardant les filtres.</summary>
     public void Refresh()
     {
         IReadOnlyList<Operation> operations;
@@ -188,6 +189,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
             operations = _operations.GetOperations();
             accounts = _accounts.GetAccounts();
             categories = _categories.GetCategories();
+            _splits = _operations.GetSplits();
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -372,7 +374,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
         if (filter.HasEmptyAmountRange)
             messages.Add("Le montant maximum est inférieur au montant minimum : aucune opération ne correspond.");
 
-        _matching = filter.Apply(_all, _accountNames, _categoryNames);
+        _matching = filter.ApplyWithParts(_all, _splits, _accountNames, _categoryNames);
         _shown = PageSize;
 
         FilterMessage = string.Join(" ", messages);
@@ -385,7 +387,8 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
     {
         VisibleRows = _matching
             .Take(_shown)
-            .Select(operation => new OperationRowViewModel(operation, _today, _accountNames, _categoryNames, _accountStates, EditAsync, DeleteAsync))
+            .Select(match => new OperationRowViewModel(
+                match.Operation, _today, _accountNames, _categoryNames, _accountStates, EditAsync, DeleteAsync, match.Part, _splits.ContainsKey(match.Operation.Id)))
             .ToList();
 
         var total = _all.Count;
@@ -395,7 +398,9 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
         var remaining = Math.Max(0, _matching.Count - _shown);
         HasMore = remaining > 0;
         MoreText = remaining > 0 ? $"Afficher plus ({remaining} restante{(remaining > 1 ? "s" : string.Empty)})" : string.Empty;
-        CountText = BuildCountText(_matching.Count, total);
+        var parts = _matching.Count(match => match.Part is not null);
+        CountText = BuildCountText(_matching.Count - parts, total)
+            + (parts == 0 ? string.Empty : $" et {parts} sous-opération{(parts > 1 ? "s" : string.Empty)}");
     }
 
     private static string BuildCountText(int matching, int total)

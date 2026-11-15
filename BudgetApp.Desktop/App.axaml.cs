@@ -147,7 +147,9 @@ public partial class App : Application
             var budgetSavings = new BudgetSavingsViewModel(operationRepository, repository, categoryRepository, budgetRepository, TimeProvider.System);
             var statistics = new StatisticsViewModel(operationRepository, repository, categoryRepository, budgetRepository, TimeProvider.System);
             var pages = new MainPages(
-                Dashboard: home, Recurring: recurring, Savings: savings, Budgets: budgets, BudgetSavings: budgetSavings, Statistics: statistics);
+                Dashboard: home, Recurring: recurring, Savings: savings, Budgets: budgets, BudgetSavings: budgetSavings,
+                Forecasts: new ForecastsViewModel(repository, operationRepository, categoryRepository, budgetRepository, seriesRepository, TimeProvider.System),
+                Statistics: statistics);
             MainViewModel? main = null;
             SettingsViewModel? settingsPage = null;
             var data = new DataManagementViewModel(

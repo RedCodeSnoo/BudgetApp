@@ -1,0 +1,215 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             x:Class="BudgetApp.Desktop.Views.ForecastsView"
+             x:DataType="vm:ForecastsViewModel">
+    <UserControl.Resources>
+        <DataTemplate x:Key="ChoiceTemplate" x:DataType="vm:FilterChoiceViewModel">
+            <TextBlock Text="{Binding Label}" />
+        </DataTemplate>
+        <DataTemplate x:Key="HorizonTemplate" x:DataType="vm:HorizonChoice">
+            <TextBlock Text="{Binding Label}" />
+        </DataTemplate>
+        <DataTemplate x:Key="AlertTemplate" x:DataType="x:String">
+            <controls:AlertBadge Level="Danger" Text="{Binding}" />
+        </DataTemplate>
+
+        <!-- Les données prévisionnelles sont en italique et libellées « prévu » ou « estimé » : la couleur ne les distingue jamais seule. -->
+        <DataTemplate x:Key="MonthTemplate" x:DataType="vm:ForecastMonthItem">
+            <Border Padding="0,8" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
+                <Grid ColumnDefinitions="1.4*,1.3*,1.3*,1.3*,*,1.4*" ColumnSpacing="10" RowDefinitions="Auto,Auto">
+                    <TextBlock Text="{Binding MonthText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="1" Text="{Binding KnownText}" Classes="forecast" HorizontalAlignment="Right" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="2" Text="{Binding EstimatedText}" Classes="forecast" HorizontalAlignment="Right" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="3" Text="{Binding TransfersText}" Classes="forecast" HorizontalAlignment="Right" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="4" Text="{Binding CashFlowText}" Classes="forecast" HorizontalAlignment="Right" Classes.negative="{Binding IsNegativeCashFlow}" />
+                    <TextBlock Grid.Column="5" Text="{Binding BalanceText}" Classes="forecast" FontWeight="SemiBold" HorizontalAlignment="Right"
+                               Classes.negative="{Binding IsNegativeBalance}" />
+                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="6" Minimum="0" Maximum="100" Value="{Binding BalanceBar}" Height="5" Margin="0,4,0,0"
+                                 Opacity="0.6" Classes.negative="{Binding IsNegativeBalance}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="RecurringTemplate" x:DataType="vm:RecurringItem">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                <StackPanel>
+                    <TextBlock Text="{Binding Description}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Detail}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" />
+                    <TextBlock Text="{Binding NextText}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding TotalText}" Classes="forecast" VerticalAlignment="Center" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="CategoryTemplate" x:DataType="vm:CategoryForecastItem">
+            <Grid ColumnDefinitions="1.5*,*,*,*,*,*,*" ColumnSpacing="10" Margin="0,4">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Grid.Column="1" Text="{Binding AverageText}" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="2" Text="{Binding BudgetText}" Classes="secondary" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="3" Text="{Binding SavingText}" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="4" Text="{Binding ForecastText}" Classes="forecast" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="5" Text="{Binding BudgetFullText}" Classes="secondary" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="6" Text="{Binding SavingFullText}" Classes="forecast" HorizontalAlignment="Right" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="CheckTemplate" x:DataType="vm:CheckItem">
+            <Grid ColumnDefinitions="1.4*,*,*,*,*" ColumnSpacing="10" Margin="0,3">
+                <TextBlock Text="{Binding MonthText}" />
+                <TextBlock Grid.Column="1" Text="{Binding RealExpenseText}" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="2" Text="{Binding EstimatedExpenseText}" Classes="forecast" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="3" Text="{Binding RealIncomeText}" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="4" Text="{Binding EstimatedIncomeText}" Classes="forecast" HorizontalAlignment="Right" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.forecast">
+            <Setter Property="FontStyle" Value="Italic" />
+        </Style>
+        <Style Selector="TextBlock.negative">
+            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+        </Style>
+        <Style Selector="ProgressBar.negative">
+            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.head">
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel Spacing="24">
+        <controls:PageHeader Title="Prévisions et cash flow" Subtitle="Estimations fondées sur vos opérations prévues, récurrentes et votre historique : jamais des garanties" />
+
+        <Border Classes="card">
+            <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Horizon" FontWeight="SemiBold" />
+                        <ComboBox ItemsSource="{Binding HorizonChoices}" SelectedItem="{Binding SelectedHorizon}" ItemTemplate="{StaticResource HorizonTemplate}"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Horizon de prévision" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4" IsVisible="{Binding IsCustom}">
+                        <TextBlock Text="Jusqu'au (fin du mois)" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding CustomEndText}" PlaceholderText="jj/mm/aaaa" AutomationProperties.Name="Date de fin de la prévision" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="4">
+                        <TextBlock Text="Compte" FontWeight="SemiBold" />
+                        <ComboBox ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}" ItemTemplate="{StaticResource ChoiceTemplate}"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Compte" />
+                    </StackPanel>
+                </Grid>
+                <controls:AlertBadge Level="Warning" Text="{Binding Message}" IsVisible="{Binding HasMessage}" />
+            </StackPanel>
+        </Border>
+
+        <StackPanel Spacing="24" IsVisible="{Binding HasResult}">
+            <Border Classes="card" IsVisible="{Binding IsEmpty}">
+                <controls:EmptyState Kind="trending-up" Title="Rien à prévoir pour l'instant"
+                                     Message="Aucune opération planifiée, aucune opération récurrente active et pas encore de mois complet d'historique. Les prévisions apparaîtront dès que vous aurez des données." />
+            </Border>
+
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding HorizonText}" FontWeight="SemiBold" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Solde réel actuel (opérations effectives)" />
+                            <TextBlock Text="{Binding RealBalanceText}" FontWeight="SemiBold" FontSize="24" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding ForecastBalanceLabel}" />
+                            <TextBlock Text="{Binding ForecastBalanceText}" Classes="forecast" FontWeight="SemiBold" FontSize="24" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Revenus prévus" />
+                            <TextBlock Text="{Binding IncomeText}" Classes="forecast" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Dépenses prévues" />
+                            <TextBlock Text="{Binding ExpenseText}" Classes="forecast" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Cash flow prévisionnel (revenus − dépenses, hors virements)" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding CashFlowText}" Classes="forecast" FontWeight="SemiBold" Classes.negative="{Binding IsCashFlowNegative}" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding HistoryText}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding Alerts}" ItemTemplate="{StaticResource AlertTemplate}" IsVisible="{Binding HasAlerts}" />
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+                <StackPanel Spacing="6">
+                    <TextBlock Classes="section-title" Text="Mois par mois" />
+                    <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                               Text="« Connu » : opérations planifiées et récurrentes, à leur date. « Estimé » : moyenne de l'historique, comptée au dernier jour du mois. Valeurs prévues en italique." />
+                    <Grid ColumnDefinitions="1.4*,1.3*,1.3*,1.3*,*,1.4*" ColumnSpacing="10">
+                        <TextBlock Classes="head" Text="Mois" />
+                        <TextBlock Grid.Column="1" Classes="head" Text="Connu (revenus / dépenses)" HorizontalAlignment="Right" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="2" Classes="head" Text="Estimé (revenus / dépenses)" HorizontalAlignment="Right" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="3" Classes="head" Text="Virements (entrants / sortants)" HorizontalAlignment="Right" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="4" Classes="head" Text="Cash flow" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="5" Classes="head" Text="Solde prévu en fin de mois" HorizontalAlignment="Right" TextWrapping="Wrap" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Months}" ItemTemplate="{StaticResource MonthTemplate}" />
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card" IsVisible="{Binding HasRecurring}">
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="20">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="section-title" Text="Dépenses récurrentes à venir" />
+                        <ItemsControl ItemsSource="{Binding RecurringExpenses}" ItemTemplate="{StaticResource RecurringTemplate}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Classes="section-title" Text="Revenus récurrents à venir" />
+                        <ItemsControl ItemsSource="{Binding RecurringIncomes}" ItemTemplate="{StaticResource RecurringTemplate}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="4">
+                        <TextBlock Classes="section-title" Text="Virements récurrents à venir" />
+                        <ItemsControl ItemsSource="{Binding RecurringTransfers}" ItemTemplate="{StaticResource RecurringTemplate}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border Classes="card" IsVisible="{Binding HasCategories}">
+                <StackPanel Spacing="6">
+                    <TextBlock Classes="section-title" Text="{Binding CategoriesTitle}" TextWrapping="Wrap" />
+                    <Grid ColumnDefinitions="1.5*,*,*,*,*,*,*" ColumnSpacing="10">
+                        <TextBlock Classes="head" Text="Catégorie" />
+                        <TextBlock Grid.Column="1" Classes="head" Text="Moyenne / mois" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="2" Classes="head" Text="Budget / mois" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="3" Classes="head" Text="Économie / mois" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="4" Classes="head" Text="Dépenses prévues" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="5" Classes="head" Text="Budget correspondant" HorizontalAlignment="Right" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="6" Classes="head" Text="Économie prévue" HorizontalAlignment="Right" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Categories}" ItemTemplate="{StaticResource CategoryTemplate}" />
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card" IsVisible="{Binding HasChecks}">
+                <StackPanel Spacing="6">
+                    <TextBlock Classes="section-title" Text="Réel et prévision : les derniers mois complets" />
+                    <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                               Text="Pour chaque mois, le réel et ce que la moyenne des six mois précédents aurait estimé (calcul a posteriori)." />
+                    <Grid ColumnDefinitions="1.4*,*,*,*,*" ColumnSpacing="10">
+                        <TextBlock Classes="head" Text="Mois" />
+                        <TextBlock Grid.Column="1" Classes="head" Text="Dépenses réelles" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="2" Classes="head" Text="Dépenses estimées" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="3" Classes="head" Text="Revenus réels" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="4" Classes="head" Text="Revenus estimés" HorizontalAlignment="Right" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Checks}" ItemTemplate="{StaticResource CheckTemplate}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

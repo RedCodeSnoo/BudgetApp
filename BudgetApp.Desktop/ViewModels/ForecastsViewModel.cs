@@ -1,0 +1,342 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using BudgetApp.Core.Accounts;
+using BudgetApp.Core.Categories;
+using BudgetApp.Core.Forecasts;
+using BudgetApp.Core.Monetary;
+using BudgetApp.Core.Operations;
+using BudgetApp.Core.Periods;
+using BudgetApp.Infrastructure.Accounts;
+using BudgetApp.Infrastructure.Budgets;
+using BudgetApp.Infrastructure.Categories;
+using BudgetApp.Infrastructure.Operations;
+using BudgetApp.Infrastructure.Recurrences;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Data.Sqlite;
+
+namespace BudgetApp.Desktop.ViewModels;
+
+/// <summary>Un horizon proposé : 6 mois, 12 mois ou personnalisé (<see cref="Months"/> <c>null</c>).</summary>
+public sealed record HorizonChoice(string Label, int? Months);
+
+/// <summary>Un mois de la prévision, tout écrit ; la barre du solde de fin de mois va de 0 à 100.</summary>
+public sealed record ForecastMonthItem(
+    string MonthText, string KnownText, string EstimatedText, string TransfersText, string CashFlowText, string BalanceText, double BalanceBar,
+    bool IsNegativeBalance, bool IsNegativeCashFlow);
+
+/// <summary>Une série à venir : description, compte(s), prochaine date, nombre d'occurrences et total sur l'horizon.</summary>
+public sealed record RecurringItem(string Description, string Detail, string NextText, string TotalText);
+
+/// <summary>Une catégorie de dépense prévue (§13.1, §13.2).</summary>
+public sealed record CategoryForecastItem(string Name, string AverageText, string BudgetText, string SavingText, string ForecastText, string BudgetFullText, string SavingFullText);
+
+/// <summary>Un mois passé : réel et estimation a posteriori (décision D14.7).</summary>
+public sealed record CheckItem(string MonthText, string RealExpenseText, string EstimatedExpenseText, string RealIncomeText, string EstimatedIncomeText);
+
+/// <summary>
+/// Page « Prévisions et cash flow » (§13.5) : solde réel actuel et solde prévisionnel (toujours séparés et libellés), revenus et dépenses prévus,
+/// cash flow prévisionnel, mois par mois (connu, estimé, virements, solde de fin de mois), avertissements de solde négatif ou de découvert dépassé,
+/// opérations récurrentes à venir (dépenses, revenus, virements à part), prévisions par catégorie avec budget et économie prévue, comparaison réel /
+/// prévision. Tous les comptes ou un compte ; horizon 6 mois, 12 mois ou personnalisé. Les calculs viennent de <see cref="ForecastEngine"/> (Core).
+/// </summary>
+public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
+{
+    private readonly AccountRepository _accounts;
+    private readonly OperationRepository _operations;
+    private readonly CategoryRepository _categories;
+    private readonly BudgetRepository _budgets;
+    private readonly SeriesRepository _series;
+    private readonly TimeProvider _clock;
+
+    private ForecastInput? _input;
+    private IReadOnlyDictionary<long, string> _accountNames = new Dictionary<long, string>();
+    private bool _ready;
+
+    public ForecastsViewModel(
+        AccountRepository accounts, OperationRepository operations, CategoryRepository categories, BudgetRepository budgets, SeriesRepository series, TimeProvider clock)
+    {
+        _accounts = accounts;
+        _operations = operations;
+        _categories = categories;
+        _budgets = budgets;
+        _series = series;
+        _clock = clock;
+        HorizonChoices = [new("6 mois", 6), new("12 mois", 12), new("Personnalisé", null)];
+        SelectedHorizon = HorizonChoices[0];
+        Refresh();
+    }
+
+    public IReadOnlyList<HorizonChoice> HorizonChoices { get; }
+
+    [ObservableProperty]
+    public partial HorizonChoice? SelectedHorizon { get; set; }
+
+    [ObservableProperty]
+    public partial string CustomEndText { get; set; } = string.Empty;
+
+    public bool IsCustom => SelectedHorizon?.Months is null;
+
+    [ObservableProperty]
+    public partial IReadOnlyList<FilterChoiceViewModel> AccountChoices { get; set; } = [];
+
+    [ObservableProperty]
+    public partial FilterChoiceViewModel? SelectedAccount { get; set; }
+
+    public bool IsSingleAccount => SelectedAccount?.Id is not null;
+
+    [ObservableProperty]
+    public partial string HorizonText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string RealBalanceText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ForecastBalanceLabel { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ForecastBalanceText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string IncomeText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ExpenseText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string CashFlowText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsCashFlowNegative { get; set; }
+
+    [ObservableProperty]
+    public partial string HistoryText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> Alerts { get; set; } = [];
+
+    [ObservableProperty]
+    public partial bool HasAlerts { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<ForecastMonthItem> Months { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<RecurringItem> RecurringExpenses { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<RecurringItem> RecurringIncomes { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<RecurringItem> RecurringTransfers { get; set; } = [];
+
+    [ObservableProperty]
+    public partial bool HasRecurring { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<CategoryForecastItem> Categories { get; set; } = [];
+
+    [ObservableProperty]
+    public partial bool HasCategories { get; set; }
+
+    [ObservableProperty]
+    public partial string CategoriesTitle { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial IReadOnlyList<CheckItem> Checks { get; set; } = [];
+
+    [ObservableProperty]
+    public partial bool HasChecks { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsEmpty { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasResult { get; set; }
+
+    [ObservableProperty]
+    public partial string Message { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasMessage { get; set; }
+
+    public void Refresh()
+    {
+        IReadOnlyList<Account> accounts;
+        try
+        {
+            accounts = _accounts.GetAccounts();
+            _input = new ForecastInput(
+                accounts,
+                _operations.GetOperations(),
+                _operations.GetSplits(),
+                _series.GetSeries(),
+                _series.GetGeneratedOperationIds(),
+                _categories.GetCategories(),
+                _budgets.GetBudgets(),
+                Today(),
+                6);
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            _input = null;
+            HasResult = false;
+            ShowMessage("Les prévisions n'ont pas pu être calculées : les données n'ont pas pu être lues. Aucune donnée n'a été modifiée.");
+            return;
+        }
+
+        _ready = false;
+        _accountNames = accounts.ToDictionary(a => a.Id, a => a.Name);
+        var accountId = SelectedAccount?.Id;
+        AccountChoices = new[] { FilterChoiceViewModel.All("Tous les comptes actifs") }
+            .Concat(accounts.Where(a => a.State == AccountState.Active).Select(a => FilterChoiceViewModel.ForId(a.Name, a.Id)))
+            .ToList();
+        SelectedAccount = AccountChoices.FirstOrDefault(c => c.Id is not null && c.Id == accountId) ?? AccountChoices[0];
+        if (CustomEndText.Length == 0)
+            CustomEndText = FrenchDate.Format(CalendarPeriods.MonthContaining(Today()).End.AddMonths(3));
+        _ready = true;
+        Build();
+    }
+
+    partial void OnSelectedHorizonChanged(HorizonChoice? value)
+    {
+        OnPropertyChanged(nameof(IsCustom));
+        Build();
+    }
+
+    partial void OnCustomEndTextChanged(string value) => Build();
+
+    partial void OnSelectedAccountChanged(FilterChoiceViewModel? value)
+    {
+        OnPropertyChanged(nameof(IsSingleAccount));
+        Build();
+    }
+
+    private void Build()
+    {
+        if (!_ready || _input is null || SelectedHorizon is null)
+            return;
+
+        var today = Today();
+        int months;
+        if (SelectedHorizon.Months is { } fixedMonths)
+        {
+            months = fixedMonths;
+        }
+        else
+        {
+            if (!FrenchDate.TryParse(CustomEndText, out var end) || end <= today)
+            {
+                HasResult = false;
+                ShowMessage("Saisissez une date de fin future au format jj/mm/aaaa : la prévision va jusqu'à la fin de son mois.");
+                return;
+            }
+
+            months = (end.Year - today.Year) * 12 + end.Month - today.Month;
+            if (months > ForecastEngine.MaxHorizonMonths)
+            {
+                HasResult = false;
+                ShowMessage($"L'horizon est limité à {ForecastEngine.MaxHorizonMonths / 12} ans.");
+                return;
+            }
+        }
+
+        ForecastResult result;
+        try
+        {
+            result = ForecastEngine.Compute(_input with { Today = today, HorizonMonths = months, AccountId = SelectedAccount?.Id });
+        }
+        catch (OverflowException)
+        {
+            HasResult = false;
+            ShowMessage("Un montant prévu dépasse la capacité de calcul de l'application.");
+            return;
+        }
+
+        HasMessage = false;
+        Message = string.Empty;
+        HasResult = true;
+        IsEmpty = result.IsEmpty;
+        HorizonText = $"Du {FrenchDate.Format(result.Horizon.Start)} au {FrenchDate.Format(result.Horizon.End)}";
+        RealBalanceText = MoneyFormatter.Format(result.RealBalance);
+        ForecastBalanceLabel = $"Solde prévisionnel au {FrenchDate.Format(result.Horizon.End)}";
+        ForecastBalanceText = MoneyFormatter.Format(result.ForecastBalance);
+        IncomeText = MoneyFormatter.Format(result.TotalIncome);
+        ExpenseText = MoneyFormatter.Format(result.TotalExpense);
+        CashFlowText = Signed(result.CashFlow);
+        IsCashFlowNegative = result.CashFlow.Sign < 0;
+        HistoryText = result.HistoryMonths == 0
+            ? "Historique insuffisant : aucun mois complet n'est encore écoulé. Seules les opérations planifiées et récurrentes sont prévues."
+            : $"Estimations fondées sur {result.HistoryMonths} mois complet{(result.HistoryMonths > 1 ? "s" : string.Empty)} d'historique (six au plus), hors opérations récurrentes.";
+
+        Alerts = result.Alerts
+            .Select(a => (a.OverdraftExceeded
+                    ? $"{AccountName(a.AccountId)} : solde prévisionnel sous la limite de découvert le {FrenchDate.Format(a.Date)} ({MoneyFormatter.Format(a.Balance)})."
+                    : $"{AccountName(a.AccountId)} : solde prévisionnel négatif le {FrenchDate.Format(a.Date)} ({MoneyFormatter.Format(a.Balance)})."))
+            .ToList();
+        HasAlerts = Alerts.Count > 0;
+
+        var maxBalance = result.Months.Select(m => Math.Abs((decimal)m.EndBalance.Cents)).DefaultIfEmpty(0).Max();
+        Months = result.Months.Select(m => new ForecastMonthItem(
+            m.IsPartial ? FrenchDate.MonthYearTitle(m.Month.Start) + " (reste du mois)" : FrenchDate.MonthYearTitle(m.Month.Start),
+            $"+{MoneyFormatter.Format(m.KnownIncome)} / −{MoneyFormatter.Format(m.KnownExpense)}",
+            $"+{MoneyFormatter.Format(m.EstimatedIncome)} / −{MoneyFormatter.Format(m.EstimatedExpense)}",
+            $"+{MoneyFormatter.Format(m.TransfersIn)} / −{MoneyFormatter.Format(m.TransfersOut)}",
+            Signed(m.CashFlow),
+            MoneyFormatter.Format(m.EndBalance),
+            maxBalance == 0 ? 0 : (double)(Math.Abs((decimal)m.EndBalance.Cents) * 100 / maxBalance),
+            m.EndBalance.Sign < 0,
+            m.CashFlow.Sign < 0)).ToList();
+
+        RecurringExpenses = result.RecurringExpenses.Select(ToRecurring).ToList();
+        RecurringIncomes = result.RecurringIncomes.Select(ToRecurring).ToList();
+        RecurringTransfers = result.RecurringTransfers.Select(ToRecurring).ToList();
+        HasRecurring = RecurringExpenses.Count + RecurringIncomes.Count + RecurringTransfers.Count > 0;
+
+        var full = result.Months.Count - 1;
+        CategoriesTitle = $"Dépenses par catégorie : moyenne mensuelle et prévision sur les {full} prochain{(full > 1 ? "s" : string.Empty)} mois complet{(full > 1 ? "s" : string.Empty)}";
+        Categories = result.Categories.Select(c => new CategoryForecastItem(
+            c.Category is null ? "Sans catégorie" : c.Category.Name,
+            c.MonthlyAverage is { } average ? MoneyFormatter.Format(average) : "—",
+            c.MonthlyBudget is { } budget ? MoneyFormatter.Format(budget) : "Aucun budget",
+            c.MonthlySaving is { } saving ? Signed(saving) : "—",
+            MoneyFormatter.Format(c.ForecastFullMonths),
+            c.BudgetFullMonths is { } budgetFull ? MoneyFormatter.Format(budgetFull) : "—",
+            c.SavingFullMonths is { } savingFull ? Signed(savingFull) : "—")).ToList();
+        HasCategories = Categories.Count > 0 && full > 0;
+
+        Checks = result.Checks.Select(c => new CheckItem(
+            FrenchDate.MonthYearTitle(c.Month.Start),
+            MoneyFormatter.Format(c.RealExpense),
+            c.EstimatedExpense is { } e ? MoneyFormatter.Format(e) : "—",
+            MoneyFormatter.Format(c.RealIncome),
+            c.EstimatedIncome is { } i ? MoneyFormatter.Format(i) : "—")).ToList();
+        HasChecks = Checks.Count > 0;
+    }
+
+    private RecurringItem ToRecurring(RecurringForecast r)
+    {
+        var accounts = r.Series.DestinationAccountId is { } destination
+            ? $"{AccountName(r.Series.AccountId)} → {AccountName(destination)}"
+            : AccountName(r.Series.AccountId);
+        return new RecurringItem(
+            r.Series.Description,
+            accounts,
+            $"Prochaine : {FrenchDate.Format(r.NextDate)} · {r.Count} fois",
+            MoneyFormatter.Format(r.Total));
+    }
+
+    private string AccountName(long id) => _accountNames.TryGetValue(id, out var name) ? name : "Compte inconnu";
+
+    private static string Signed(Money amount) => (amount.Sign > 0 ? "+" : string.Empty) + MoneyFormatter.Format(amount);
+
+    private void ShowMessage(string message)
+    {
+        Message = message;
+        HasMessage = true;
+    }
+
+    private DateOnly Today() => DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
+}

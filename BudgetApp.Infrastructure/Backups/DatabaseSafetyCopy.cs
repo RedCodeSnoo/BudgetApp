@@ -38,16 +38,40 @@ public sealed class DatabaseSafetyCopy
         ArgumentOutOfRangeException.ThrowIfNegative(fromVersion);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(toVersion, fromVersion);
 
+        return Create($"budgetapp.avant-v{fromVersion}-vers-v{toVersion}", fromVersion);
+    }
+
+    /// <summary>
+    /// Crée <c>&lt;racine&gt;ackupsudgetapp.avant-restauration.db</c> (suffixe <c>-2</c>, <c>-3</c>… si le nom existe déjà), copie vérifiée
+    /// des données actuelles faite juste avant une restauration (§17.2). Mêmes vérifications que la copie avant migration.
+    /// </summary>
+    public SafetyCopyResult CreateBeforeRestore()
+    {
+        int version;
+        try
+        {
+            using var connection = _source.OpenReadOnlyConnection();
+            version = (int)ReadScalar(connection, "PRAGMA user_version;");
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            return new SafetyCopyResult(null, e);
+        }
+
+        return Create("budgetapp.avant-restauration", version);
+    }
+
+    private SafetyCopyResult Create(string baseName, int expectedVersion)
+    {
         string? partialPath = null;
         try
         {
             Directory.CreateDirectory(_location.BackupDirectory);
 
-            var baseName = $"budgetapp.avant-v{fromVersion}-vers-v{toVersion}";
             partialPath = Path.Combine(_location.BackupDirectory, baseName + "." + Guid.NewGuid().ToString("N") + ".partial");
 
             CopyContent(partialPath);
-            Verify(partialPath, fromVersion);
+            Verify(partialPath, expectedVersion);
             var finalPath = MoveWithoutOverwrite(partialPath, baseName);
 
             partialPath = null;

@@ -51,6 +51,25 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
+                <StackPanel Spacing="6" IsVisible="{Binding CanExport}">
+                    <TextBlock Text="Exporter" FontWeight="SemiBold" />
+                    <TextBlock Classes="secondary" TextWrapping="Wrap"
+                               Text="Le CSV liste vos opérations pour un tableur. L'export complet (JSON, format documenté) contient toutes vos données ; pour remettre des données dans BudgetApp, utilisez une sauvegarde." />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button Command="{Binding ExportCsvCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <controls:Icon Kind="download" Width="18" Height="18" />
+                                <TextBlock Text="Exporter les opérations (CSV)…" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding ExportJsonCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <controls:Icon Kind="download" Width="18" Height="18" />
+                                <TextBlock Text="Exporter toutes les données (JSON)…" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
                 <SelectableTextBlock Text="{Binding StatusText}" IsVisible="{Binding HasStatus}" TextWrapping="Wrap" />
                 <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}">
                     <Run Text="BudgetApp, version " />

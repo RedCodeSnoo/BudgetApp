@@ -16,6 +16,7 @@ using BudgetApp.Infrastructure.Backups;
 using BudgetApp.Infrastructure.Budgets;
 using BudgetApp.Infrastructure.Categories;
 using BudgetApp.Infrastructure.Envelopes;
+using BudgetApp.Infrastructure.Export;
 using BudgetApp.Infrastructure.Operations;
 using BudgetApp.Infrastructure.Persistence;
 using BudgetApp.Infrastructure.Persistence.Migrations;
@@ -175,7 +176,9 @@ public partial class App : Application
                     }
 
                     main?.RefreshCurrentPage();
-                });
+                },
+                new ExportService(database),
+                dialogs.PickSaveFileAsync);
             settingsPage = new SettingsViewModel(settings.IsDarkTheme, dark =>
             {
                 SetDarkTheme(dark);

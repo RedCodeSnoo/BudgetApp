@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using BudgetApp.Infrastructure.Backups;
+using BudgetApp.Infrastructure.Export;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -22,10 +23,14 @@ public partial class DataManagementViewModel : ViewModelBase
     private readonly Func<string, string, Task<bool>> _confirm;
     private readonly Func<string, string, Task> _showMessage;
     private readonly Action<string?> _onRestored;
+    private readonly ExportService? _exports;
+    private readonly Func<string, string, string, string, Task<string?>>? _pickExportFile;
 
     /// <param name="pickSaveFile">Choix du fichier à écrire (titre, nom proposé) ; <c>null</c> si l'utilisateur annule.</param>
     /// <param name="pickOpenFile">Choix du fichier à lire (titre) ; <c>null</c> si l'utilisateur annule.</param>
     /// <param name="onRestored">Appelée après une restauration réussie, avec les réglages contenus dans la sauvegarde (ou <c>null</c>).</param>
+    /// <param name="exports">Exports CSV et JSON (phase 15) ; <c>null</c> : la section Export n'apparaît pas.</param>
+    /// <param name="pickExportFile">Choix du fichier d'export (titre, nom proposé, nom du type, motif).</param>
     public DataManagementViewModel(
         BackupService backups,
         string databasePath,
@@ -37,8 +42,12 @@ public partial class DataManagementViewModel : ViewModelBase
         Func<string, Task<string?>> pickOpenFile,
         Func<string, string, Task<bool>> confirm,
         Func<string, string, Task> showMessage,
-        Action<string?> onRestored)
+        Action<string?> onRestored,
+        ExportService? exports = null,
+        Func<string, string, string, string, Task<string?>>? pickExportFile = null)
     {
+        _exports = exports;
+        _pickExportFile = pickExportFile;
         _backups = backups;
         _clock = clock;
         _settingsJson = settingsJson;
@@ -64,6 +73,59 @@ public partial class DataManagementViewModel : ViewModelBase
     public partial string StatusText { get; set; } = string.Empty;
 
     public bool HasStatus => StatusText.Length > 0;
+
+    public bool CanExport => _exports is not null && _pickExportFile is not null;
+
+    /// <summary>Export CSV des opérations (§17.3) : une ligne par opération, lisible dans un tableur.</summary>
+    [RelayCommand]
+    private async Task ExportCsvAsync()
+    {
+        if (!CanExport)
+            return;
+        var today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
+        var path = await _pickExportFile!("Exporter les opérations (CSV)", ExportService.SuggestedCsvName(today), "Fichier CSV", "*.csv");
+        if (path is null)
+            return;
+
+        await Report(() => _exports!.ExportOperationsCsv(path, today), count => $"{count} opération{(count > 1 ? "s" : string.Empty)} exportée{(count > 1 ? "s" : string.Empty)}");
+    }
+
+    /// <summary>Export complet (§17.3) : toutes les données, au format JSON documenté.</summary>
+    [RelayCommand]
+    private async Task ExportJsonAsync()
+    {
+        if (!CanExport)
+            return;
+        var now = _clock.GetLocalNow().DateTime;
+        var path = await _pickExportFile!("Exporter toutes les données (JSON)", ExportService.SuggestedJsonName(DateOnly.FromDateTime(now)), "Fichier JSON", "*.json");
+        if (path is null)
+            return;
+
+        await Report(() => _exports!.ExportFull(path, AppVersion, now), count => $"Export complet ({count} ligne{(count > 1 ? "s" : string.Empty)} de données)");
+    }
+
+    private async Task Report(Func<ExportResult> export, Func<int, string> describe)
+    {
+        ExportResult result;
+        try
+        {
+            result = export();
+        }
+        catch (Exception e) when (e is Microsoft.Data.Sqlite.SqliteException or System.IO.IOException or UnauthorizedAccessException)
+        {
+            result = new ExportResult(false, null, 0);
+        }
+
+        if (result.IsSuccess)
+        {
+            StatusText = $"{describe(result.Count)} : {result.Path}";
+        }
+        else
+        {
+            StatusText = string.Empty;
+            await _showMessage("Export non créé", "Le fichier n'a pas pu être écrit à cet emplacement. Vos données ne sont pas modifiées. Essayez un autre dossier.");
+        }
+    }
 
     [RelayCommand]
     private async Task CreateBackupAsync()

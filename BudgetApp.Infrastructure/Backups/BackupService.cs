@@ -120,7 +120,8 @@ public sealed class BackupService
             partial = null;
             return new BackupResult(destinationPath, null);
         }
-        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException or InvalidDataException
+            or ArgumentException or NotSupportedException)
         {
             return new BackupResult(null, e);
         }
@@ -145,6 +146,18 @@ public sealed class BackupService
             var staging = new DataLocation(stagingRoot);
             Directory.CreateDirectory(stagingRoot);
             File.Copy(backupPath, staging.DatabasePath);
+
+            // Une sauvegarde BudgetApp a toujours un schéma en version 1 ou plus : une base SQLite en version 0 (vide ou étrangère) est refusée
+            // AVANT l'ouverture protégée, qui sinon la transformerait en base BudgetApp vide.
+            if (!IsSqlite(staging.DatabasePath))
+                return new RestoreResult(RestoreStatus.NotABackup, null, null, null);
+            using (var probe = Open(staging.DatabasePath, SqliteOpenMode.ReadOnly))
+            {
+                if (Scalar(probe, "PRAGMA user_version;") <= 0)
+                    return new RestoreResult(RestoreStatus.Unrecognized, null, null, null);
+            }
+
+            SqliteConnection.ClearAllPools();
             var opened = new DatabaseOpener(staging, new MigrationRunner(_migrations)).Open();
             switch (opened.Status)
             {
@@ -159,13 +172,9 @@ public sealed class BackupService
                     return new RestoreResult(RestoreStatus.Corrupt, null, null, opened.Error);
             }
 
-            // Une base vide de BudgetApp (version 0) n'est pas une sauvegarde : l'ouverture protégée l'aurait initialisée.
             string? settings;
             using (var prepared = Open(staging.DatabasePath, SqliteOpenMode.ReadWrite))
             {
-                if (Scalar(prepared, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'accounts';") == 0)
-                    return new RestoreResult(RestoreStatus.Unrecognized, null, null, null);
-
                 settings = ReadSetting(prepared);
                 Execute(prepared, "DROP TABLE IF EXISTS backup_info;");
                 var problem = SqliteDatabase.QuickCheck(prepared);

@@ -21,5 +21,42 @@
                 </StackPanel>
             </StackPanel>
         </Border>
+
+        <Border Classes="card" IsVisible="{Binding HasData}">
+            <StackPanel Spacing="14" DataContext="{Binding Data}" x:DataType="vm:DataManagementViewModel">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="section-title" Text="Données" />
+                    <TextBlock Classes="secondary" TextWrapping="Wrap"
+                               Text="Vos données restent sur cet ordinateur. Une sauvegarde est un seul fichier, à garder en lieu sûr (clé USB, autre disque)." />
+                </StackPanel>
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Base de données" FontWeight="SemiBold" />
+                    <SelectableTextBlock Text="{Binding DatabasePath}" TextWrapping="Wrap" Classes="secondary" />
+                </StackPanel>
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Copies de sécurité automatiques" FontWeight="SemiBold" />
+                    <SelectableTextBlock Text="{Binding BackupDirectory}" TextWrapping="Wrap" Classes="secondary" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button Classes="accent" Command="{Binding CreateBackupCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:Icon Kind="database" Width="18" Height="18" />
+                            <TextBlock Text="Créer une sauvegarde…" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding RestoreCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:Icon Kind="upload" Width="18" Height="18" />
+                            <TextBlock Text="Restaurer une sauvegarde…" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <SelectableTextBlock Text="{Binding StatusText}" IsVisible="{Binding HasStatus}" TextWrapping="Wrap" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}">
+                    <Run Text="BudgetApp, version " />
+                    <Run Text="{Binding AppVersion}" />
+                </TextBlock>
+            </StackPanel>
+        </Border>
     </StackPanel>
 </UserControl>

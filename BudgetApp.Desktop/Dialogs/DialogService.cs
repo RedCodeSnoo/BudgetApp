@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Platform.Storage;
 using BudgetApp.Desktop.ViewModels;
 using BudgetApp.Desktop.Views;
 
@@ -86,6 +88,32 @@ public sealed class DialogService
         var window = new OperationFormWindow { DataContext = form };
         form.CloseRequested += result => window.Close(result);
         return window.ShowDialog<bool>(_owner);
+    }
+
+    /// <summary>Demande où écrire un fichier (fenêtre système « Enregistrer sous ») ; <c>null</c> si l'utilisateur annule.</summary>
+    public async Task<string?> PickSaveFileAsync(string title, string suggestedName, string typeName, string pattern)
+    {
+        var file = await _owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedName,
+            DefaultExtension = pattern.TrimStart('*', '.'),
+            ShowOverwritePrompt = true,
+            FileTypeChoices = [new FilePickerFileType(typeName) { Patterns = [pattern] }],
+        });
+        return file?.TryGetLocalPath();
+    }
+
+    /// <summary>Demande quel fichier lire (fenêtre système « Ouvrir ») ; <c>null</c> si l'utilisateur annule.</summary>
+    public async Task<string?> PickOpenFileAsync(string title, string typeName, string pattern)
+    {
+        var files = await _owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType(typeName) { Patterns = [pattern] }, FilePickerFileTypes.All],
+        });
+        return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
     /// <summary>Ouvre le formulaire du budget d'une catégorie. Renvoie <c>true</c> si quelque chose a été enregistré.</summary>

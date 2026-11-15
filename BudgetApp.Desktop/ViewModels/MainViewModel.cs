@@ -94,6 +94,13 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
 
+    /// <summary>Relit les données de la page affichée (après une restauration, par exemple).</summary>
+    public void RefreshCurrentPage()
+    {
+        if (CurrentPage is IRefreshablePage page)
+            page.Refresh();
+    }
+
     private void Select(NavigationItemViewModel item)
     {
         _selectedItem.IsSelected = false;

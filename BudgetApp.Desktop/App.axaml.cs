@@ -10,6 +10,7 @@ using BudgetApp.Desktop.Startup;
 using BudgetApp.Desktop.ViewModels;
 using BudgetApp.Desktop.Views;
 using BudgetApp.Infrastructure.Accounts;
+using BudgetApp.Infrastructure.Backups;
 using BudgetApp.Infrastructure.Budgets;
 using BudgetApp.Infrastructure.Categories;
 using BudgetApp.Infrastructure.Operations;
@@ -111,7 +112,40 @@ public partial class App : Application
                 (title, message) => dialogs.ShowMessageAsync(title, message),
                 (title, message) => dialogs.ConfirmAsync(title, message, "Enregistrer quand même", confirmIsDefault: false));
             var pages = new MainPages(Dashboard: home, Budgets: budgets);
-            var viewModel = new MainViewModel(settings, () => TrySave(store, settings), accounts, categories, operations, pages);
+            MainViewModel? main = null;
+            SettingsViewModel? settingsPage = null;
+            var data = new DataManagementViewModel(
+                new BackupService(database, started.Location, ProductionMigrations.All),
+                started.Location.DatabasePath,
+                started.Location.BackupDirectory,
+                typeof(App).Assembly.GetName().Version?.ToString(3) ?? "?",
+                TimeProvider.System,
+                () => System.Text.Json.JsonSerializer.Serialize(settings),
+                (title, suggested) => dialogs.PickSaveFileAsync(title, suggested, "Sauvegarde BudgetApp", "*" + BackupService.FileExtension),
+                title => dialogs.PickOpenFileAsync(title, "Sauvegarde BudgetApp", "*" + BackupService.FileExtension),
+                (title, message) => dialogs.ConfirmAsync(title, message, "Restaurer", confirmIsDefault: false, isDestructive: true),
+                (title, message) => dialogs.ShowMessageAsync(title, message),
+                restoredSettings =>
+                {
+                    // Réglages de la sauvegarde : seuls le thème et l'état de la barre latérale sont repris (décision D10.3).
+                    if (TryReadSettings(restoredSettings) is { } restored)
+                    {
+                        settings.IsSidebarCollapsed = restored.IsSidebarCollapsed;
+                        if (settingsPage is not null)
+                            settingsPage.IsDark = restored.IsDarkTheme;
+                        TrySave(store, settings);
+                    }
+
+                    main?.RefreshCurrentPage();
+                });
+            settingsPage = new SettingsViewModel(settings.IsDarkTheme, dark =>
+            {
+                SetDarkTheme(dark);
+                settings.IsDarkTheme = dark;
+                TrySave(store, settings);
+            }, data);
+            var viewModel = new MainViewModel(settings, () => TrySave(store, settings), accounts, categories, operations, pages, settingsPage);
+            main = viewModel;
             window.DataContext = viewModel;
             window.ApplySettings(settings);
 
@@ -151,6 +185,20 @@ public partial class App : Application
     }
 
     // Un échec d'écriture (disque plein, droits) ne doit jamais empêcher de fermer ou d'utiliser l'application.
+    private static AppSettings? TryReadSettings(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
     private static void TrySave(SettingsStore store, AppSettings settings)
     {
         try

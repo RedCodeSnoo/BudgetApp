@@ -12,6 +12,7 @@ using BudgetApp.Infrastructure.Accounts;
 using BudgetApp.Infrastructure.Budgets;
 using BudgetApp.Infrastructure.Categories;
 using BudgetApp.Infrastructure.Operations;
+using BudgetApp.Desktop.Controls.Charts;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
@@ -23,7 +24,11 @@ public sealed record PeriodKindChoice(string Label, ReportPeriodKind Kind);
 
 /// <summary>Une ligne du suivi : dépenses, moyenne, budget et différence écrits ; l'état est toujours écrit (jamais la couleur seule, §12.3).</summary>
 public sealed record SpendingRowItem(
-    string Name, string SpentText, string AverageText, string BudgetText, string DifferenceText, string StateText, bool IsExceeded, bool HasBudget);
+    string Name, string SpentText, string AverageText, string BudgetText, string DifferenceText, string StateText, bool IsExceeded, bool HasBudget,
+    string ColorKey = "gray", string IconKind = "tag")
+{
+    public bool IsRespected => HasBudget && !IsExceeded;
+}
 
 /// <summary>Une barre d'évolution : période, montant écrit et longueur de la barre (0 à 100).</summary>
 public sealed record EvolutionItem(string PeriodText, string AmountText, double Bar);
@@ -119,6 +124,12 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
 
     [ObservableProperty]
     public partial bool HasEvolution { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> EvolutionLabels { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSeries> EvolutionSeries { get; set; } = [];
 
     [ObservableProperty]
     public partial string Message { get; set; } = string.Empty;
@@ -286,9 +297,20 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
             .Select(e => new EvolutionItem(ShortPeriod(kind, e.Period), MoneyFormatter.Format(e.Spent), max == 0 ? 0 : (double)((decimal)e.Spent.Cents * 100 / max)))
             .ToList();
         HasEvolution = Evolution.Count > 0;
+        EvolutionLabels = evolution.Select(e => ShortPeriod(kind, e.Period)).ToList();
+        EvolutionSeries =
+        [
+            new ChartSeries("Dépenses", "ExpenseBrush", evolution.Select(e => (double?)e.Spent.Cents / 100).ToList(), evolution.Select(e => MoneyFormatter.Format(e.Spent)).ToList()),
+        ];
     }
 
     private static SpendingRowItem ToRow(CategorySpendingLine line)
+    {
+        var look = CategoryLooks.For(line.Category);
+        return Row(line) with { ColorKey = look.ColorKey, IconKind = look.IconKind };
+    }
+
+    private static SpendingRowItem Row(CategorySpendingLine line)
     {
         var name = line.Category is null ? "Sans catégorie" : line.Category.State == CategoryState.Inactive ? line.Category.Name + " (inactive)" : line.Category.Name;
         var average = line.Average is { } value ? $"{MoneyFormatter.Format(value)} (sur {line.AveragePeriods} période{(line.AveragePeriods > 1 ? "s" : string.Empty)})" : "—";
@@ -306,9 +328,9 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
 
     private static string ShortPeriod(ReportPeriodKind kind, DatePeriod period) => kind switch
     {
-        ReportPeriodKind.Week => "Sem. du " + FrenchDate.Format(period.Start),
+        ReportPeriodKind.Week => FrenchDate.Format(period.Start)[..5],
         ReportPeriodKind.Year => period.Start.Year.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        _ => FrenchDate.MonthYearTitle(period.Start),
+        _ => FrenchDate.ShortMonth(period.Start),
     };
 
     private void ShowMessage(string message)

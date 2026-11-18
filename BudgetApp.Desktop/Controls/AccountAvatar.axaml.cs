@@ -64,6 +64,18 @@ public partial class AccountAvatar : UserControl
 
     public bool HasIcon => GetValue(HasIconProperty);
 
+    /// <summary>Marge de l'icône : un quart de la taille de chaque côté.</summary>
+    public Thickness IconMargin => new(Bounds.Width > 0 ? Bounds.Width / 4 : 11);
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        RaisePropertyChanged(IconMarginProperty, default, IconMargin);
+    }
+
+    public static readonly DirectProperty<AccountAvatar, Thickness> IconMarginProperty =
+        AvaloniaProperty.RegisterDirect<AccountAvatar, Thickness>(nameof(IconMargin), o => o.IconMargin);
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);

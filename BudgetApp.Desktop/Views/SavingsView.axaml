@@ -2,13 +2,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:BudgetApp.Desktop.ViewModels"
              xmlns:controls="using:BudgetApp.Desktop.Controls"
+             xmlns:charts="using:BudgetApp.Desktop.Controls.Charts"
              x:Class="BudgetApp.Desktop.Views.SavingsView"
              x:DataType="vm:SavingsViewModel">
     <UserControl.Resources>
         <DataTemplate x:Key="SavingsAccountTemplate" x:DataType="vm:SavingsAccountItem">
-            <Grid ColumnDefinitions="*,Auto" Margin="0,4">
-                <TextBlock Text="{Binding Name}" />
-                <TextBlock Grid.Column="1" Text="{Binding BalanceText}" FontWeight="SemiBold" Classes.negative="{Binding IsNegative}" />
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="0,5">
+                <controls:AccountAvatar ColorKey="{Binding ColorKey}" IconKind="{Binding IconKind}" Width="36" Height="36" />
+                <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding BalanceText}" FontWeight="Bold" VerticalAlignment="Center" Classes.negative="{Binding IsNegative}" />
             </Grid>
         </DataTemplate>
 
@@ -67,7 +69,7 @@
                             </Button>
                         </StackPanel>
                     </Grid>
-                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}" Height="6" IsVisible="{Binding HasTarget}" />
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}" Height="8" IsVisible="{Binding HasTarget}" Classes="ok" />
                     <StackPanel IsVisible="{Binding IsExpanded}" Spacing="4" Margin="0,4,0,0">
                         <TextBlock Text="Aucun mouvement pour l'instant." Classes="secondary" IsVisible="{Binding !HasHistory}" />
                         <ItemsControl ItemsSource="{Binding History}" ItemTemplate="{StaticResource HistoryTemplate}" />
@@ -97,15 +99,17 @@
                 <TextBlock Classes="secondary" TextWrapping="Wrap" IsVisible="{Binding !HasSavingsType}"
                            Text="Aucun type de compte n'est marqué « épargne ». Sur la page Comptes, modifiez un type (Livret A, PEL…) et cochez « Type de compte d'épargne » pour suivre ici ces comptes." />
                 <StackPanel Spacing="12" IsVisible="{Binding HasSavingsType}">
-                    <StackPanel Spacing="2">
-                        <TextBlock Classes="secondary" Text="Total de l'épargne (comptes actifs)" />
-                        <TextBlock Text="{Binding SavingsTotalText}" FontSize="28" FontWeight="SemiBold" />
-                    </StackPanel>
+                    <Border Classes="hero" HorizontalAlignment="Left" MinWidth="320">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="soft" Text="Total de l'épargne (comptes actifs)" />
+                            <TextBlock Classes="kpi" FontSize="30" Text="{Binding SavingsTotalText}" />
+                        </StackPanel>
+                    </Border>
                     <TextBlock Classes="secondary" Text="Aucun compte actif de type épargne." IsVisible="{Binding !HasSavingsAccounts}" />
                     <ItemsControl ItemsSource="{Binding SavingsAccounts}" ItemTemplate="{StaticResource SavingsAccountTemplate}" />
 
                     <TextBlock Text="Évolution sur douze mois (solde en fin de mois, aujourd'hui pour le mois en cours)" FontWeight="SemiBold" Margin="0,8,0,0" />
-                    <ItemsControl ItemsSource="{Binding Evolution}" ItemTemplate="{StaticResource PointTemplate}" />
+                    <charts:LineChart Labels="{Binding EvolutionLabels}" Series="{Binding EvolutionSeries}" IncludeZero="False" Height="240" />
 
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,8,0,0">
                         <Button Classes="icon-action" Command="{Binding PreviousMonthCommand}" ToolTip.Tip="Mois précédent" AutomationProperties.Name="Mois précédent">
@@ -162,7 +166,7 @@
                     </Button>
                 </Grid>
 
-                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" IsVisible="{Binding HasEnvelopes}">
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" IsVisible="{Binding HasEnvelopes}" Margin="0,4,0,0">
                     <StackPanel Spacing="2">
                         <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Réservé (disponibles des enveloppes)" />
                         <TextBlock Text="{Binding ReservedText}" FontWeight="SemiBold" />

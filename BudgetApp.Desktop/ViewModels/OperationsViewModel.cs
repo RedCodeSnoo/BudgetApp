@@ -43,6 +43,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
     private IReadOnlyDictionary<long, AccountState> _accountStates = new Dictionary<long, AccountState>();
     private IReadOnlyList<Operation> _all = [];
     private IReadOnlyList<OperationMatch> _matching = [];
+    private IReadOnlyDictionary<long, Category> _categoryById = new Dictionary<long, Category>();
     private IReadOnlyDictionary<long, IReadOnlyList<SplitPart>> _splits = new Dictionary<long, IReadOnlyList<SplitPart>>();
     private IReadOnlyDictionary<long, string> _accountNames = new Dictionary<long, string>();
     private IReadOnlyDictionary<long, string> _categoryNames = new Dictionary<long, string>();
@@ -205,6 +206,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
         _accountStates = accounts.ToDictionary(account => account.Id, account => account.State);
         _accountNames = accounts.ToDictionary(account => account.Id, account => account.Name);
         _categoryNames = categories.ToDictionary(category => category.Id, category => category.Name);
+        _categoryById = categories.ToDictionary(category => category.Id);
 
         var accountId = SelectedAccount?.Id;
         var categoryId = SelectedCategory?.Id;
@@ -388,7 +390,8 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
         VisibleRows = _matching
             .Take(_shown)
             .Select(match => new OperationRowViewModel(
-                match.Operation, _today, _accountNames, _categoryNames, _accountStates, EditAsync, DeleteAsync, match.Part, _splits.ContainsKey(match.Operation.Id)))
+                match.Operation, _today, _accountNames, _categoryNames, _accountStates, EditAsync, DeleteAsync, match.Part, _splits.ContainsKey(match.Operation.Id),
+                _categoryById))
             .ToList();
 
         var total = _all.Count;

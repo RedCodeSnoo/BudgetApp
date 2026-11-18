@@ -13,6 +13,8 @@ using BudgetApp.Infrastructure.Budgets;
 using BudgetApp.Infrastructure.Categories;
 using BudgetApp.Infrastructure.Operations;
 using BudgetApp.Infrastructure.Recurrences;
+using BudgetApp.Core.Reports;
+using BudgetApp.Desktop.Controls.Charts;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
@@ -122,6 +124,20 @@ public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
 
     [ObservableProperty]
     public partial IReadOnlyList<ForecastMonthItem> Months { get; set; } = [];
+
+    /// <summary>Solde : six mois réels (trait plein) puis la prévision mois par mois (pointillés), raccordés au mois en cours.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<string> BalanceLabels { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSeries> BalanceSeries { get; set; } = [];
+
+    /// <summary>Revenus et dépenses prévus par mois (connus + estimés).</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<string> FlowLabels { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSeries> FlowSeries { get; set; } = []; 
 
     [ObservableProperty]
     public partial IReadOnlyList<RecurringItem> RecurringExpenses { get; set; } = [];
@@ -278,6 +294,7 @@ public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
             .ToList();
         HasAlerts = Alerts.Count > 0;
 
+        BuildCharts(result, today);
         var maxBalance = result.Months.Select(m => Math.Abs((decimal)m.EndBalance.Cents)).DefaultIfEmpty(0).Max();
         Months = result.Months.Select(m => new ForecastMonthItem(
             m.IsPartial ? FrenchDate.MonthYearTitle(m.Month.Start) + " (reste du mois)" : FrenchDate.MonthYearTitle(m.Month.Start),
@@ -314,6 +331,69 @@ public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
             MoneyFormatter.Format(c.RealIncome),
             c.EstimatedIncome is { } i ? MoneyFormatter.Format(i) : "—")).ToList();
         HasChecks = Checks.Count > 0;
+    }
+
+    private void BuildCharts(ForecastResult result, DateOnly today)
+    {
+        var input = _input!;
+        var currentMonth = CalendarPeriods.MonthContaining(today);
+        var pastMonths = new List<DatePeriod>();
+        var month = currentMonth;
+        for (var i = 0; i < 6; i++)
+        {
+            month = CalendarPeriods.MonthContaining(month.Start.AddDays(-1));
+            pastMonths.Insert(0, month);
+        }
+
+        var scope = SelectedAccount?.Id;
+        var past = Statistics.BalanceEvolution(input.Accounts, input.Operations, pastMonths, today, scope);
+        var future = result.Months.ToList();
+        var labels = pastMonths.Select(m => FrenchDate.ShortMonth(m.Start)).ToList();
+        labels.Add("auj.");
+        labels.AddRange(future.Select(m => FrenchDate.ShortMonth(m.Month.Start)));
+
+        // Six fins de mois réelles, puis « aujourd'hui » (commun aux deux courbes : la prévision part du solde réel actuel), puis les fins de mois prévues.
+        var real = new List<double?>();
+        var realTexts = new List<string>();
+        var forecast = new List<double?>();
+        var forecastTexts = new List<string>();
+        foreach (var p in pastMonths)
+        {
+            var point = past.FirstOrDefault(x => x.Month == p);
+            real.Add(point is null ? null : point.Balance.Cents / 100.0);
+            realTexts.Add(point is null ? "—" : MoneyFormatter.Format(point.Balance));
+            forecast.Add(null);
+            forecastTexts.Add("—");
+        }
+
+        real.Add(result.RealBalance.Cents / 100.0);
+        realTexts.Add(MoneyFormatter.Format(result.RealBalance) + " (aujourd'hui)");
+        forecast.Add(result.RealBalance.Cents / 100.0);
+        forecastTexts.Add(MoneyFormatter.Format(result.RealBalance) + " (aujourd'hui)");
+
+        foreach (var m in future)
+        {
+            real.Add(null);
+            realTexts.Add("—");
+            forecast.Add(m.EndBalance.Cents / 100.0);
+            forecastTexts.Add(MoneyFormatter.Format(m.EndBalance) + " fin de mois");
+        }
+
+        BalanceLabels = labels;
+        BalanceSeries =
+        [
+            new ChartSeries("Solde réel", "AccentBrush", real, realTexts, Area: true),
+            new ChartSeries("Solde", "Accent2Brush", forecast, forecastTexts, Dashed: true),
+        ];
+
+        FlowLabels = future.Select(m => FrenchDate.ShortMonth(m.Month.Start)).ToList();
+        FlowSeries =
+        [
+            new ChartSeries("Revenus", "IncomeBrush", future.Select(m => (double?)(m.KnownIncome.Cents + m.EstimatedIncome.Cents) / 100).ToList(),
+                future.Select(m => $"{MoneyFormatter.Format(m.KnownIncome + m.EstimatedIncome)} (dont estimé {MoneyFormatter.Format(m.EstimatedIncome)})").ToList(), Dashed: true),
+            new ChartSeries("Dépenses", "ExpenseBrush", future.Select(m => (double?)(m.KnownExpense.Cents + m.EstimatedExpense.Cents) / 100).ToList(),
+                future.Select(m => $"{MoneyFormatter.Format(m.KnownExpense + m.EstimatedExpense)} (dont estimé {MoneyFormatter.Format(m.EstimatedExpense)})").ToList(), Dashed: true),
+        ];
     }
 
     private RecurringItem ToRecurring(RecurringForecast r)

@@ -29,7 +29,28 @@ public partial class MainWindow : Window
         InitializeComponent();
         _commitNormalBoundsTimer.Tick += (_, _) => CommitNormalBounds();
         PositionChanged += (_, _) => QueueNormalBounds();
+
+        // Barre de titre de l'application : déplacer en glissant, agrandir ou restaurer par double-clic, boutons de fenêtre.
+        DragArea.PointerPressed += OnTitleBarPressed;
+        BrandArea.PointerPressed += OnTitleBarPressed;
+        MinimizeButton.Click += (_, _) => WindowState = WindowState.Minimized;
+        MaximizeButton.Click += (_, _) => ToggleMaximized();
+        CloseButton.Click += (_, _) => Close();
     }
+
+    private void OnTitleBarPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            return;
+
+        if (e.ClickCount == 2)
+            ToggleMaximized();
+        else
+            BeginMoveDrag(e);
+    }
+
+    private void ToggleMaximized() =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     /// <summary>
     /// Restaure la taille, la position et l'état agrandi mémorisés. Une position hors écran est ignorée :
@@ -84,6 +105,17 @@ public partial class MainWindow : Window
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+
+        if (change.Property == WindowStateProperty)
+        {
+            var maximized = WindowState == WindowState.Maximized;
+            MaximizeIcon.IsVisible = !maximized;
+            RestoreIcon.IsVisible = maximized;
+            ToolTip.SetTip(MaximizeButton, maximized ? "Restaurer" : "Agrandir");
+
+            // Agrandie, la fenêtre sans barre système déborde de quelques pixels de l'écran : la marge les compense.
+            Padding = maximized ? OffScreenMargin : default;
+        }
 
         if (change.Property != ClientSizeProperty)
             return;

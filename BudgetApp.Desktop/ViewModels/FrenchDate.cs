@@ -19,6 +19,11 @@ internal static class FrenchDate
     public static string Format(DateOnly date) => date.ToString("dd/MM/yyyy", French);
 
     /// <summary>« novembre 2026 ».</summary>
+    private static readonly string[] ShortMonths = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
+    /// <summary>Mois abrégé pour un axe de graphique : « nov. 26 ».</summary>
+    public static string ShortMonth(DateOnly date) => $"{ShortMonths[date.Month - 1]} {date.Year % 100:00}";
+
     public static string MonthYear(DateOnly date) => date.ToString("MMMM yyyy", French);
 
     /// <summary>« Novembre 2026 » (majuscule initiale, pour un titre).</summary>

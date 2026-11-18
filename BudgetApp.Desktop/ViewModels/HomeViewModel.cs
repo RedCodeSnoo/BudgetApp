@@ -15,6 +15,7 @@ using BudgetApp.Infrastructure.Accounts;
 using BudgetApp.Infrastructure.Budgets;
 using BudgetApp.Infrastructure.Categories;
 using BudgetApp.Infrastructure.Operations;
+using BudgetApp.Desktop.Controls.Charts;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
@@ -123,6 +124,39 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial bool HasBudgets { get; set; }
 
+    /// <summary>Périodicité des budgets affichés : mensuels (mois affiché) ou hebdomadaires (semaine en cours, ou dernière semaine du mois affiché).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMonthlyBudgets))]
+    [NotifyPropertyChangedFor(nameof(IsWeeklyBudgets))]
+    public partial BudgetPeriodKind BudgetKind { get; set; } = BudgetPeriodKind.Monthly;
+
+    public bool IsMonthlyBudgets => BudgetKind == BudgetPeriodKind.Monthly;
+
+    public bool IsWeeklyBudgets => BudgetKind == BudgetPeriodKind.Weekly;
+
+    [ObservableProperty]
+    public partial string BudgetPeriodText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string NoBudgetText { get; set; } = string.Empty;
+
+    /// <summary>Dépenses du mois affiché par catégorie (anneau) et les principales catégories (légende).</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSlice> ExpenseSlices { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<ShareItem> TopCategories { get; set; } = [];
+
+    [ObservableProperty]
+    public partial bool HasExpenses { get; set; }
+
+    /// <summary>Revenus et dépenses des six mois qui finissent par le mois affiché.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<string> MonthLabels { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSeries> FlowSeries { get; set; } = [];
+
     [ObservableProperty]
     public partial IReadOnlyList<OperationRowViewModel> RecentRows { get; set; } = [];
 
@@ -188,6 +222,25 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
     }
 
     partial void OnSelectedAccountChanged(FilterChoiceViewModel? value) => Build();
+
+    partial void OnBudgetKindChanged(BudgetPeriodKind value)
+    {
+        try
+        {
+            BuildBudgets(Today());
+        }
+        catch (OverflowException)
+        {
+            LoadError = "Un total dépasse la capacité de calcul de l'application.";
+            HasLoadError = true;
+        }
+    }
+
+    [RelayCommand]
+    private void ShowMonthlyBudgets() => BudgetKind = BudgetPeriodKind.Monthly;
+
+    [RelayCommand]
+    private void ShowWeeklyBudgets() => BudgetKind = BudgetPeriodKind.Weekly;
 
     [RelayCommand]
     private void PreviousMonth()
@@ -255,7 +308,8 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
             ExpenseText = MoneyFormatter.Format(flow.Expense);
             NetText = (flow.Net.Sign > 0 ? "+" : string.Empty) + MoneyFormatter.Format(flow.Net);
             IsNetNegative = flow.Net.Sign < 0;
-            BuildBudgets(today, accountId);
+            BuildBudgets(today);
+            BuildCharts(today, accountId);
         }
         catch (OverflowException)
         {
@@ -267,12 +321,13 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
         var categoryNames = _categoryList.ToDictionary(category => category.Id, category => category.Name);
         var states = _accountList.ToDictionary(account => account.Id, account => account.State);
         RecentRows = OperationSelections.Recent(_operationList, today, RecentCount, accountId)
-            .Select(operation => new OperationRowViewModel(operation, today, names, categoryNames, states, _ => Task.CompletedTask, _ => Task.CompletedTask))
+            .Select(operation => new OperationRowViewModel(
+                operation, today, names, categoryNames, states, _ => Task.CompletedTask, _ => Task.CompletedTask, categories: _categoryList.ToDictionary(c => c.Id)))
             .ToList();
         HasRecent = RecentRows.Count > 0;
 
         var upcoming = OperationSelections.Upcoming(_operationList, today, UpcomingDays, accountId)
-            .Select(operation => UpcomingItem.From(operation, names, categoryNames))
+            .Select(operation => UpcomingItem.From(operation, names, categoryNames, _categoryList.ToDictionary(c => c.Id)))
             .ToList();
         if (_upcomingSeries is not null)
             upcoming.AddRange(_upcomingSeries(today).Where(item => accountId is null || item.AccountIds.Contains(accountId.Value)));
@@ -312,17 +367,57 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
         HasAlerts = Alerts.Count > 0;
     }
 
-    private void BuildBudgets(DateOnly today, long? accountId)
+    // Les budgets se comparent sur toutes les dépenses de la catégorie (§11) : le filtre de compte ne s'y applique pas.
+    private void BuildBudgets(DateOnly today)
     {
-        // Les budgets se comparent sur toutes les dépenses de la catégorie (§11) : le filtre de compte ne s'y applique pas.
-        _ = accountId;
         var lines = SpendingLines.From(_operationList, today, _splits);
-        var overview = BudgetOverview.Build(BudgetPeriodKind.Monthly, _month, _categoryList, _budgetList, lines);
+        var period = BudgetKind == BudgetPeriodKind.Monthly
+            ? _month
+            : CalendarPeriods.WeekContaining(_month.Contains(today) ? today : _month.End);
+        BudgetPeriodText = BudgetKind == BudgetPeriodKind.Monthly
+            ? FrenchDate.MonthYearTitle(period.Start)
+            : "Semaine " + FrenchDate.Range(period.Start, period.End);
+        NoBudgetText = BudgetKind == BudgetPeriodKind.Monthly
+            ? "Aucun budget mensuel pour ce mois (page Budgets)."
+            : "Aucun budget hebdomadaire pour cette semaine (page Budgets).";
+        var overview = BudgetOverview.Build(BudgetKind, period, _categoryList, _budgetList, lines);
         BudgetRows = overview.Lines
             .Where(line => line.Status is not null)
             .Select(line => new BudgetRowViewModel(line, false, _ => Task.CompletedTask, _ => Task.CompletedTask))
             .ToList();
         HasBudgets = BudgetRows.Count > 0;
+    }
+
+    private void BuildCharts(DateOnly today, long? accountId)
+    {
+        var categories = _categoryList.ToDictionary(c => c.Id);
+        var lines = SpendingLines.From(_operationList, today, _splits);
+        var shares = Statistics.CategoryBreakdown(lines, _month, accountId);
+        var groups = Statistics.Group(shares, 5);
+        var slices = groups.Top.Select((s, rank) => new ChartSlice(
+                CategoryLooks.Name(s.CategoryId, categories), s.Amount.Cents, CategoryLooks.ChartColor(s.CategoryId, categories, rank),
+                MoneyFormatter.Format(s.Amount), s.PercentTenths is { } t ? PercentFormatter.FormatTenths(t) + " des dépenses" : null))
+            .ToList();
+        if (groups.OthersCount > 0)
+            slices.Add(new ChartSlice("Autres", groups.Others.Cents, "gray", MoneyFormatter.Format(groups.Others)));
+        ExpenseSlices = slices;
+        TopCategories = groups.Top.Select((s, rank) => new ShareItem(
+                CategoryLooks.Name(s.CategoryId, categories),
+                MoneyFormatter.Format(s.Amount),
+                s.PercentTenths is { } t ? PercentFormatter.FormatTenths(t) : "—",
+                s.PercentTenths is { } v ? Math.Clamp(v / 10.0, 0, 100) : 0,
+                CategoryLooks.ChartColor(s.CategoryId, categories, rank),
+                CategoryLooks.For(s.CategoryId, categories).IconKind))
+            .ToList();
+        HasExpenses = slices.Count > 0;
+
+        var months = Statistics.Months(_operationList, _month.End, 6, today, accountId);
+        MonthLabels = months.Select(m => FrenchDate.ShortMonth(m.Month.Start)).ToList();
+        FlowSeries =
+        [
+            new ChartSeries("Revenus", "IncomeBrush", months.Select(m => (double?)m.Income.Cents / 100).ToList(), months.Select(m => MoneyFormatter.Format(m.Income)).ToList()),
+            new ChartSeries("Dépenses", "ExpenseBrush", months.Select(m => (double?)m.Expense.Cents / 100).ToList(), months.Select(m => MoneyFormatter.Format(m.Expense)).ToList()),
+        ];
     }
 
     private DateOnly Today() => DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);

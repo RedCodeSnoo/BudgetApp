@@ -12,6 +12,12 @@ public sealed record MonthFigures(DatePeriod Month, Money Income, Money Expense,
 /// <summary>Part d'une catégorie dans les dépenses (dixièmes de pour cent du total, ou <c>null</c> si le total est nul). Catégorie <c>null</c> : sans catégorie.</summary>
 public sealed record CategoryShare(long? CategoryId, Money Amount, long? PercentTenths);
 
+/// <summary>Les catégories principales d'une répartition et le reste regroupé (« Autres »), avec sa part en dixièmes de pour cent.</summary>
+public sealed record ShareGroups(IReadOnlyList<CategoryShare> Top, Money Others, long? OthersPercentTenths, int OthersCount);
+
+/// <summary>Évolution d'une catégorie entre deux périodes : montants, écart (courante − précédente) et variation en dixièmes de pour cent.</summary>
+public sealed record CategoryChange(long? CategoryId, Money Current, Money Previous, Money Difference, long? ChangeTenths);
+
 /// <summary>Solde à une date (fin de mois, ou aujourd'hui pour le mois en cours).</summary>
 public sealed record BalancePoint(DatePeriod Month, DateOnly Date, Money Balance);
 
@@ -100,6 +106,70 @@ public static class Statistics
         }
 
         return points;
+    }
+
+    /// <summary>
+    /// Garde les <paramref name="count"/> catégories les plus importantes et regroupe les autres (« Autres »). Les parts doivent venir de
+    /// <see cref="CategoryBreakdown"/> (triées) ; la somme des montants est inchangée. Un seul reste n'est pas regroupé.
+    /// </summary>
+    public static ShareGroups Group(IReadOnlyList<CategoryShare> shares, int count)
+    {
+        ArgumentNullException.ThrowIfNull(shares);
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        if (shares.Count <= count + 1)
+            return new ShareGroups(shares, Money.Zero, null, 0);
+
+        Int128 others = 0, total = 0;
+        foreach (var share in shares)
+            total += share.Amount.Cents;
+        foreach (var share in shares.Skip(count))
+            others += share.Amount.Cents;
+        return new ShareGroups(
+            shares.Take(count).ToList(),
+            ToMoney(others),
+            total > 0 ? (long)RoundedDivision.Divide(others * 1000, total) : null,
+            shares.Count - count);
+    }
+
+    /// <summary>Les revenus effectifs de la période par catégorie (virements et ajustements exclus), du plus grand au plus petit, avec leur part.</summary>
+    public static IReadOnlyList<CategoryShare> IncomeBreakdown(IEnumerable<Operation> operations, DatePeriod period, DateOnly today, long? accountId = null)
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+        var lines = operations
+            .Where(o => o.Type == OperationType.Income && o.Date <= today && (accountId is null || o.AccountId == accountId))
+            .Select(o => new SpendingLine(o.Date, o.AccountId, o.CategoryId, o.Amount))
+            .ToList();
+        return CategoryBreakdown(lines, period, accountId);
+    }
+
+    /// <summary>Taux d'épargne de la période : (revenus − dépenses) / revenus, en dixièmes de pour cent (peut être négatif) ; <c>null</c> sans revenu.</summary>
+    public static long? SavingsRateTenths(Money income, Money expense) =>
+        income.Cents > 0 ? (long)RoundedDivision.Divide(((Int128)income.Cents - expense.Cents) * 1000, income.Cents) : null;
+
+    /// <summary>
+    /// Compare les dépenses par catégorie de deux périodes (sous-opérations comprises) : une ligne par catégorie présente dans l'une ou l'autre,
+    /// triées par montant courant décroissant. La variation est <c>null</c> quand la période précédente est nulle.
+    /// </summary>
+    public static IReadOnlyList<CategoryChange> Compare(IReadOnlyList<SpendingLine> lines, DatePeriod current, DatePeriod previous, long? accountId = null)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var now = CategoryBreakdown(lines, current, accountId).ToDictionary(s => s.CategoryId ?? long.MinValue, s => s.Amount.Cents);
+        var before = CategoryBreakdown(lines, previous, accountId).ToDictionary(s => s.CategoryId ?? long.MinValue, s => s.Amount.Cents);
+        return now.Keys.Union(before.Keys)
+            .Select(key =>
+            {
+                var a = now.GetValueOrDefault(key);
+                var b = before.GetValueOrDefault(key);
+                return new CategoryChange(
+                    key == long.MinValue ? null : key,
+                    Money.FromCents(a),
+                    Money.FromCents(b),
+                    ToMoney((Int128)a - b),
+                    b > 0 ? (long)RoundedDivision.Divide(((Int128)a - b) * 1000, b) : null);
+            })
+            .OrderByDescending(c => c.Current.Cents)
+            .ThenByDescending(c => c.Previous.Cents)
+            .ToList();
     }
 
     private static Money ToMoney(Int128 value)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using BudgetApp.Core.Accounts;
+using BudgetApp.Core.Categories;
 using BudgetApp.Core.Monetary;
 using BudgetApp.Core.Operations;
 using CommunityToolkit.Mvvm.Input;
@@ -27,8 +28,12 @@ public sealed partial class OperationRowViewModel : ViewModelBase
         Func<OperationRowViewModel, Task> edit,
         Func<OperationRowViewModel, Task> delete,
         SplitPart? part = null,
-        bool hasParts = false)
+        bool hasParts = false,
+        IReadOnlyDictionary<long, Category>? categories = null)
     {
+        var look = CategoryLooks.ForOperation(operation, categories ?? new Dictionary<long, Category>(), part);
+        AvatarColorKey = look.ColorKey;
+        AvatarIcon = look.IconKind;
         Operation = operation;
         Part = part;
         _edit = edit;
@@ -54,6 +59,11 @@ public sealed partial class OperationRowViewModel : ViewModelBase
 
     /// <summary>L'opération (l'opération parente pour une sous-opération : c'est elle qui s'ouvre et se modifie).</summary>
     public Operation Operation { get; }
+
+    /// <summary>Couleur et icône de la pastille : celles de la catégorie (flèches pour un virement, balance pour un ajustement).</summary>
+    public string AvatarColorKey { get; }
+
+    public string AvatarIcon { get; }
 
     /// <summary>La sous-opération présentée par cette ligne, ou <c>null</c>.</summary>
     public SplitPart? Part { get; }

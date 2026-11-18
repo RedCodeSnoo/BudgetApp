@@ -8,25 +8,27 @@
         <!-- Une ligne : catégorie, état écrit, budget, dépenses, reste, consommation (barre), actions. -->
         <DataTemplate x:Key="BudgetRowTemplate" x:DataType="vm:BudgetRowViewModel">
             <Border Padding="0,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
-                <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="6">
-                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="6">
+                    <controls:AccountAvatar Grid.RowSpan="2" ColorKey="{Binding AvatarColorKey}" IconKind="{Binding AvatarIcon}" Width="40" Height="40"
+                                            VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
                         <Border Padding="8,1" CornerRadius="10" VerticalAlignment="Center"
                                 Background="{DynamicResource NavHoverBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
                                 IsVisible="{Binding !HasBudget}">
                             <TextBlock Text="{Binding StateText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </Border>
-                        <Border Padding="8,1" CornerRadius="10" VerticalAlignment="Center" Background="{DynamicResource DangerBackgroundBrush}"
-                                IsVisible="{Binding IsExceeded}">
-                            <TextBlock Text="{Binding StateText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerTextBrush}" />
-                        </Border>
-                        <Border Padding="8,1" CornerRadius="10" VerticalAlignment="Center" Background="{DynamicResource AccentSoftBrush}"
-                                IsVisible="{Binding IsRespected}">
-                            <TextBlock Text="{Binding StateText}" FontSize="{DynamicResource FontSizeCaption}" />
+                        <Border Classes="pill" Classes.ok="{Binding IsOk}" Classes.warn="{Binding IsWarn}" Classes.over="{Binding IsOver}"
+                                IsVisible="{Binding HasBudget}">
+                            <TextBlock>
+                                <Run Text="{Binding StateText}" />
+                                <Run Text=" · " />
+                                <Run Text="{Binding PercentText}" />
+                            </TextBlock>
                         </Border>
                     </StackPanel>
 
-                    <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="2" Spacing="2" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <TextBlock HorizontalAlignment="Right" FontWeight="SemiBold">
                             <Run Text="{Binding SpentText}" />
                             <Run Text=" / " Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -35,12 +37,10 @@
                         <TextBlock HorizontalAlignment="Right" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" IsVisible="{Binding HasBudget}">
                             <Run Text="Reste " />
                             <Run Text="{Binding RemainingText}" />
-                            <Run Text=" · " />
-                            <Run Text="{Binding PercentText}" />
                         </TextBlock>
                     </StackPanel>
 
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                         <Button Content="{Binding EditText}" Command="{Binding EditCommand}" IsVisible="{Binding CanEdit}"
                                 AutomationProperties.Name="{Binding EditLabel}" />
                         <Button Classes="icon-action" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}"
@@ -49,18 +49,13 @@
                         </Button>
                     </StackPanel>
 
-                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="3" Minimum="0" Maximum="100" Value="{Binding Progress}" Height="6"
-                                 IsVisible="{Binding HasBudget}" Classes.exceeded="{Binding IsExceeded}" />
+                    <ProgressBar Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Minimum="0" Maximum="100" Value="{Binding Progress}" Height="8"
+                                 IsVisible="{Binding HasBudget}" Classes.ok="{Binding IsOk}" Classes.warn="{Binding IsWarn}" Classes.over="{Binding IsOver}" />
                 </Grid>
             </Border>
         </DataTemplate>
     </UserControl.Resources>
 
-    <UserControl.Styles>
-        <Style Selector="ProgressBar.exceeded">
-            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
-        </Style>
-    </UserControl.Styles>
 
     <StackPanel Spacing="24">
         <controls:PageHeader Title="Budgets" Subtitle="Comparez vos dépenses réelles à vos budgets hebdomadaires et mensuels" />
@@ -71,10 +66,10 @@
 
         <Border Classes="card" Padding="0,0,0,8">
             <StackPanel>
-                <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}" Padding="12,0">
+                <Border Classes="segmented" Margin="20,16,20,0">
                     <StackPanel Orientation="Horizontal">
-                        <Button Classes="tab" Classes.selected="{Binding IsMonthly}" Command="{Binding ShowMonthlyCommand}" Content="Mensuels" />
-                        <Button Classes="tab" Classes.selected="{Binding IsWeekly}" Command="{Binding ShowWeeklyCommand}" Content="Hebdomadaires" />
+                        <Button Classes="segment" Classes.selected="{Binding IsMonthly}" Command="{Binding ShowMonthlyCommand}" Content="Mensuels" />
+                        <Button Classes="segment" Classes.selected="{Binding IsWeekly}" Command="{Binding ShowWeeklyCommand}" Content="Hebdomadaires" />
                     </StackPanel>
                 </Border>
 

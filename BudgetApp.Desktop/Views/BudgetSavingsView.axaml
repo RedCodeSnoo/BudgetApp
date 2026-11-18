@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:BudgetApp.Desktop.ViewModels"
              xmlns:controls="using:BudgetApp.Desktop.Controls"
+             xmlns:charts="using:BudgetApp.Desktop.Controls.Charts"
              x:Class="BudgetApp.Desktop.Views.BudgetSavingsView"
              x:DataType="vm:BudgetSavingsViewModel">
     <UserControl.Resources>
@@ -15,15 +16,16 @@
         <DataTemplate x:Key="RowTemplate" x:DataType="vm:SpendingRowItem">
             <Border Padding="0,10" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
                 <Grid ColumnDefinitions="2*,*,1.6*,*,*,Auto" ColumnSpacing="12">
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <controls:AccountAvatar ColorKey="{Binding ColorKey}" IconKind="{Binding IconKind}" Width="32" Height="32" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding SpentText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="2" Text="{Binding AverageText}" Classes="secondary" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap" />
                     <TextBlock Grid.Column="3" Text="{Binding BudgetText}" Classes="secondary" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="4" Text="{Binding DifferenceText}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"
-                               Classes.exceeded="{Binding IsExceeded}" />
-                    <Border Grid.Column="5" Padding="8,1" CornerRadius="10" VerticalAlignment="Center" MinWidth="96"
-                            Background="{DynamicResource NavHoverBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
-                            Classes.exceeded="{Binding IsExceeded}">
+                               Classes.negative="{Binding IsExceeded}" />
+                    <Border Grid.Column="5" Classes="pill" MinWidth="96" Classes.over="{Binding IsExceeded}" Classes.ok="{Binding IsRespected}">
                         <TextBlock Text="{Binding StateText}" FontSize="{DynamicResource FontSizeCaption}" HorizontalAlignment="Center" />
                     </Border>
                 </Grid>
@@ -39,14 +41,6 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <UserControl.Styles>
-        <Style Selector="TextBlock.exceeded">
-            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
-        </Style>
-        <Style Selector="Border.exceeded">
-            <Setter Property="Background" Value="{DynamicResource DangerBackgroundBrush}" />
-        </Style>
-    </UserControl.Styles>
 
     <StackPanel Spacing="24">
         <controls:PageHeader Title="Économies budgétaires" Subtitle="Vos dépenses réelles par catégorie, comparées à vos budgets" />
@@ -118,7 +112,7 @@
         <Border Classes="card" IsVisible="{Binding HasEvolution}">
             <StackPanel Spacing="8">
                 <TextBlock Classes="section-title" Text="Évolution des dépenses (six dernières périodes)" />
-                <ItemsControl ItemsSource="{Binding Evolution}" ItemTemplate="{StaticResource EvolutionTemplate}" />
+                <charts:BarChart Labels="{Binding EvolutionLabels}" Series="{Binding EvolutionSeries}" Height="240" />
             </StackPanel>
         </Border>
     </StackPanel>

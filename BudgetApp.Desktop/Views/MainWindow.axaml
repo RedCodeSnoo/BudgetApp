@@ -8,9 +8,11 @@
         x:Class="BudgetApp.Desktop.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="BudgetApp"
-        Width="1280" Height="800"
+        Icon="avares://BudgetApp/Assets/budgetapp.ico"
+        Width="1320" Height="860"
         MinWidth="960" MinHeight="600"
         WindowStartupLocation="CenterScreen"
+        WindowDecorations="BorderOnly"
         FontSize="{DynamicResource FontSizeBody}"
         Background="{DynamicResource AppBackgroundBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}">
@@ -21,15 +23,16 @@
         <vm:MainViewModel />
     </Design.DataContext>
 
+    <!-- La barre de titre de Windows est remplacée par celle de l'application (déplacement, double-clic, boutons de fenêtre). -->
     <Grid ColumnDefinitions="Auto,*">
         <Border Grid.Column="0" Classes="sidebar" Classes.collapsed="{Binding IsSidebarCollapsed}">
             <Grid RowDefinitions="Auto,*,Auto">
-                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12" Margin="10,0,0,8">
-                    <controls:Icon Kind="wallet" Width="24" Height="24"
-                                   Foreground="{DynamicResource AccentBrush}"
-                                   VerticalAlignment="Center" />
-                    <TextBlock Classes="brand nav-label" Text="BudgetApp" />
-                </StackPanel>
+                <Border Grid.Row="0" x:Name="BrandArea" Background="Transparent" Padding="6,4,0,18">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Image Source="{StaticResource AppLogo}" Width="34" Height="34" VerticalAlignment="Center" />
+                        <TextBlock Classes="brand nav-label" Text="BudgetApp" />
+                    </StackPanel>
+                </Border>
 
                 <ItemsControl Grid.Row="1" ItemsSource="{Binding Items}">
                     <ItemsControl.ItemTemplate>
@@ -62,12 +65,33 @@
             </Grid>
         </Border>
 
-        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
-            <ContentControl Content="{Binding CurrentPage}"
-                            MaxWidth="1200"
-                            Margin="32,28"
-                            HorizontalAlignment="Stretch"
-                            VerticalAlignment="Top" />
-        </ScrollViewer>
+        <Grid Grid.Column="1" RowDefinitions="Auto,*">
+            <!-- Barre de titre : zone de déplacement et boutons Réduire, Agrandir ou Restaurer, Fermer. -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Background="{DynamicResource TitleBarBrush}">
+                <Border x:Name="DragArea" Background="Transparent" Height="38" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button x:Name="MinimizeButton" Classes="chrome" ToolTip.Tip="Réduire" AutomationProperties.Name="Réduire la fenêtre">
+                        <controls:Icon Kind="window-minimize" Width="16" Height="16" />
+                    </Button>
+                    <Button x:Name="MaximizeButton" Classes="chrome" ToolTip.Tip="Agrandir" AutomationProperties.Name="Agrandir ou restaurer la fenêtre">
+                        <Panel>
+                            <controls:Icon x:Name="MaximizeIcon" Kind="window-maximize" Width="14" Height="14" />
+                            <controls:Icon x:Name="RestoreIcon" Kind="window-restore" Width="14" Height="14" IsVisible="False" />
+                        </Panel>
+                    </Button>
+                    <Button x:Name="CloseButton" Classes="chrome close" ToolTip.Tip="Fermer" AutomationProperties.Name="Fermer BudgetApp">
+                        <controls:Icon Kind="window-close" Width="16" Height="16" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                <ContentControl Content="{Binding CurrentPage}"
+                                MaxWidth="1280"
+                                Margin="36,6,36,36"
+                                HorizontalAlignment="Stretch"
+                                VerticalAlignment="Top" />
+            </ScrollViewer>
+        </Grid>
     </Grid>
 </Window>

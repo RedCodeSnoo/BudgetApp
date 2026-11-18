@@ -14,6 +14,7 @@ using BudgetApp.Infrastructure.Accounts;
 using BudgetApp.Infrastructure.Categories;
 using BudgetApp.Infrastructure.Envelopes;
 using BudgetApp.Infrastructure.Operations;
+using BudgetApp.Desktop.Controls.Charts;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
@@ -21,7 +22,7 @@ using Microsoft.Data.Sqlite;
 namespace BudgetApp.Desktop.ViewModels;
 
 /// <summary>Un compte d'épargne affiché : nom et solde réel.</summary>
-public sealed record SavingsAccountItem(string Name, string BalanceText, bool IsNegative);
+public sealed record SavingsAccountItem(string Name, string BalanceText, bool IsNegative, string ColorKey = "green", string IconKind = "piggy-bank");
 
 /// <summary>Un mois de l'évolution de l'épargne : libellé, total et longueur de la barre (0 à 100).</summary>
 public sealed record SavingsPointItem(string MonthText, string TotalText, double Bar);
@@ -89,6 +90,13 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
 
     [ObservableProperty]
     public partial IReadOnlyList<SavingsPointItem> Evolution { get; set; } = [];
+
+    /// <summary>Courbe de l'épargne totale sur douze mois.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<string> EvolutionLabels { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSeries> EvolutionSeries { get; set; } = [];
 
     [ObservableProperty]
     public partial string MonthText { get; set; } = string.Empty;
@@ -206,12 +214,17 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
         var balances = SavingsOverview.Balances(accounts, _savingsIds, _operationList, today);
         SavingsAccounts = balances
             .OrderBy(b => b.Account.Name, Comparer<string>.Create(NameRules.CompareForSort))
-            .Select(b => new SavingsAccountItem(b.Account.Name, MoneyFormatter.Format(b.Balance), b.Balance.Sign < 0))
+            .Select(b => new SavingsAccountItem(b.Account.Name, MoneyFormatter.Format(b.Balance), b.Balance.Sign < 0, b.Account.ColorKey, b.Account.IconKey ?? "piggy-bank"))
             .ToList();
         HasSavingsAccounts = SavingsAccounts.Count > 0;
         SavingsTotalText = MoneyFormatter.Format(SavingsOverview.Split(accounts, _savingsIds, _operationList, today).Savings);
 
         var points = SavingsOverview.Evolution(accounts, _savingsIds, _operationList, today, EvolutionMonths);
+        EvolutionLabels = points.Select(p => FrenchDate.ShortMonth(p.Month.Start)).ToList();
+        EvolutionSeries =
+        [
+            new ChartSeries("Épargne totale", "IncomeBrush", points.Select(p => (double?)p.Total.Cents / 100).ToList(), points.Select(p => MoneyFormatter.Format(p.Total)).ToList(), Area: true),
+        ];
         var max = points.Select(p => Math.Abs((decimal)p.Total.Cents)).DefaultIfEmpty(0).Max();
         Evolution = points
             .Select(p => new SavingsPointItem(

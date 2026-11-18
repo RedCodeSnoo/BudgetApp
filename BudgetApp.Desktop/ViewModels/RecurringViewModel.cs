@@ -101,7 +101,10 @@ public partial class RecurringViewModel : ViewModelBase, IRefreshablePage
         var states = _accountList.ToDictionary(a => a.Id, a => a.State);
         Rows = list
             .Select(series => new SeriesRowViewModel(
-                series, today, SeriesRules.TouchesArchivedAccount(series, states), names, categoryNames, EditAsync, ChangeStateAsync, DeleteAsync, History))
+                series, today, SeriesRules.TouchesArchivedAccount(series, states), names, categoryNames, EditAsync, ChangeStateAsync, DeleteAsync, History,
+                series.Type == BudgetApp.Core.Operations.OperationType.Transfer
+                    ? new CategoryLook("blue", "arrows-exchange")
+                    : CategoryLooks.For(series.CategoryId, _categoryList.ToDictionary(c => c.Id))))
             .ToList();
         IsEmpty = Rows.Count == 0;
     }

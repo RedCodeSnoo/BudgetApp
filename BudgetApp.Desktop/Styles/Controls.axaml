@@ -3,24 +3,45 @@
 
     <!-- Barre latérale : large par défaut, réduite à une colonne d'icônes avec la classe « collapsed ». -->
     <Style Selector="Border.sidebar">
-        <Setter Property="Width" Value="240" />
-        <Setter Property="Padding" Value="12,16" />
+        <Setter Property="Width" Value="248" />
+        <Setter Property="Padding" Value="14,14" />
         <Setter Property="Background" Value="{DynamicResource SidebarBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
         <Setter Property="BorderThickness" Value="0,0,1,0" />
     </Style>
     <Style Selector="Border.sidebar.collapsed">
-        <Setter Property="Width" Value="64" />
+        <Setter Property="Width" Value="72" />
     </Style>
     <Style Selector="Border.sidebar.collapsed TextBlock.nav-label">
         <Setter Property="IsVisible" Value="False" />
     </Style>
 
     <Style Selector="TextBlock.brand">
-        <Setter Property="FontSize" Value="{DynamicResource FontSizeSection}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Barre de titre maison : boutons de fenêtre plats, fermeture en rouge au survol. -->
+    <Style Selector="Button.chrome">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+        <Setter Property="Width" Value="46" />
+        <Setter Property="Height" Value="38" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.chrome:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NavHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.chrome.close:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource CloseHoverBrush}" />
+        <Setter Property="Foreground" Value="#FFFFFF" />
     </Style>
 
     <!-- Éléments de navigation. -->
@@ -28,8 +49,9 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Height" Value="40" />
-        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Height" Value="42" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Margin" Value="0,1" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -45,26 +67,165 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
     <Style Selector="Button.nav.selected /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentGradientBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.nav.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentGradientBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
     </Style>
     <Style Selector="Button.nav.selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentGradientBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
     </Style>
 
-    <!-- Carte : surface avec bordure fine. -->
+    <!-- Bouton principal : dégradé de la marque. -->
+    <Style Selector="Button.accent">
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+        <Setter Property="Padding" Value="16,9" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentGradientBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentGradientBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+        <Setter Property="Opacity" Value="0.9" />
+    </Style>
+    <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentGradientBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+        <Setter Property="Opacity" Value="0.8" />
+    </Style>
+    <Style Selector="Button">
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+    </Style>
+    <Style Selector="ComboBox">
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+    </Style>
+    <Style Selector="TextBox">
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+    </Style>
+
+    <!-- Carte : surface avec bordure fine et léger relief. -->
     <Style Selector="Border.card">
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{DynamicResource RadiusCard}" />
-        <Setter Property="Padding" Value="20" />
+        <Setter Property="Padding" Value="22" />
+        <Setter Property="BoxShadow" Value="0 6 24 0 #12000000" />
+    </Style>
+    <!-- Carte mise en avant : dégradé de la marque, texte blanc. -->
+    <Style Selector="Border.hero">
+        <Setter Property="Background" Value="{DynamicResource HeroGradientBrush}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusCard}" />
+        <Setter Property="Padding" Value="24" />
+        <Setter Property="BoxShadow" Value="0 10 30 0 #335B4BF5" />
+    </Style>
+    <Style Selector="Border.hero TextBlock">
+        <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Border.hero TextBlock.soft">
+        <Setter Property="Foreground" Value="#D9DEFF" />
+    </Style>
+    <!-- Pastille d'icône d'un indicateur (revenus, dépenses…). -->
+    <Style Selector="Border.chip">
+        <Setter Property="Width" Value="42" />
+        <Setter Property="Height" Value="42" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Border.chip.income">
+        <Setter Property="Background" Value="{DynamicResource IncomeSoftBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource IncomeBrush}" />
+    </Style>
+    <Style Selector="Border.chip.expense">
+        <Setter Property="Background" Value="{DynamicResource ExpenseSoftBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource ExpenseBrush}" />
+    </Style>
+    <Style Selector="Border.pill">
+        <Setter Property="Padding" Value="9,2" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="Background" Value="{DynamicResource NavHoverBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.pill TextBlock">
+        <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="Border.pill.ok">
+        <Setter Property="Background" Value="{DynamicResource IncomeSoftBrush}" />
+    </Style>
+    <Style Selector="Border.pill.ok TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource IncomeBrush}" />
+    </Style>
+    <Style Selector="Border.pill.warn">
+        <Setter Property="Background" Value="{DynamicResource WarningBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.pill.warn TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+    </Style>
+    <Style Selector="Border.pill.over">
+        <Setter Property="Background" Value="{DynamicResource ExpenseSoftBrush}" />
+    </Style>
+    <Style Selector="Border.pill.over TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ExpenseBrush}" />
+    </Style>
+    <Style Selector="Border.pill.accent">
+        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    </Style>
+    <Style Selector="Border.pill.accent TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+
+    <!-- Barres de progression arrondies ; couleur selon l'état (respecté, presque atteint, dépassé), toujours doublée d'un texte. -->
+    <Style Selector="ProgressBar">
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="Background" Value="{DynamicResource TrackBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentGradientBrush}" />
+    </Style>
+    <Style Selector="ProgressBar.ok">
+        <Setter Property="Foreground" Value="{DynamicResource IncomeBrush}" />
+    </Style>
+    <Style Selector="ProgressBar.warn">
+        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+    </Style>
+    <Style Selector="ProgressBar.over">
+        <Setter Property="Foreground" Value="{DynamicResource ExpenseBrush}" />
+    </Style>
+
+    <!-- Sélecteur à deux ou trois choix (Mensuels / Hebdomadaires…) : boutons en pastille dans une piste. -->
+    <Style Selector="Border.segmented">
+        <Setter Property="Background" Value="{DynamicResource TrackBrush}" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Button.segment">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Padding" Value="14,6" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.segment:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.segment.selected /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="BoxShadow" Value="0 2 6 0 #1F000000" />
     </Style>
 
     <!-- Étiquette d'alerte (AlertBadge) : avertissement, ou alerte forte avec la classe « danger ».
@@ -82,8 +243,8 @@
         <Setter Property="Background" Value="{DynamicResource DangerBackgroundBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
         <Setter Property="TextElement.Foreground" Value="{DynamicResource DangerTextBrush}" />
-        <Setter Property="BorderThickness" Value="2" />
-        <Setter Property="TextElement.FontWeight" Value="Bold" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="TextElement.FontWeight" Value="SemiBold" />
     </Style>
 
     <!-- Boutons de dialogue : le bouton qui détruit des données se distingue du bouton neutre. -->
@@ -104,6 +265,7 @@
     <Style Selector="Border.choice.selected">
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
     </Style>
     <Style Selector="Border.swatch">
         <Setter Property="BorderBrush" Value="Transparent" />
@@ -168,7 +330,7 @@
     <!-- Textes. -->
     <Style Selector="TextBlock.page-title">
         <Setter Property="FontSize" Value="{DynamicResource FontSizeTitle}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontWeight" Value="Bold" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
     <Style Selector="TextBlock.section-title">
@@ -178,5 +340,19 @@
     </Style>
     <Style Selector="TextBlock.secondary">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="TextBlock.kpi">
+        <Setter Property="FontSize" Value="{DynamicResource FontSizeKpi}" />
+        <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="TextBlock.caption">
+        <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="TextBlock.positive">
+        <Setter Property="Foreground" Value="{DynamicResource IncomeBrush}" />
+    </Style>
+    <Style Selector="TextBlock.negative">
+        <Setter Property="Foreground" Value="{DynamicResource ExpenseBrush}" />
     </Style>
 </Styles>

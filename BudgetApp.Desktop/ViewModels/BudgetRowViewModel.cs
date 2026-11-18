@@ -24,6 +24,15 @@ public sealed partial class BudgetRowViewModel : ViewModelBase
         _remove = remove;
 
         Name = line.Category.State == CategoryState.Inactive ? line.Category.Name + " (inactive)" : line.Category.Name;
+        AvatarColorKey = line.Category.ColorKey ?? "gray";
+        AvatarIcon = line.Category.IconKey ?? "tag";
+        // Niveau d'affichage : sous 80 % du budget, entre 80 % et 100 %, au-delà (toujours doublé du texte « Respecté » / « Dépassé »).
+        if (line.Status is { } level)
+        {
+            IsOver = level.State == BudgetState.Exceeded;
+            IsWarn = !IsOver && level.PercentTenths is >= 800;
+            IsOk = !IsOver && !IsWarn;
+        }
         SpentText = MoneyFormatter.Format(line.Spent);
         if (line.Status is { } status)
         {
@@ -45,6 +54,19 @@ public sealed partial class BudgetRowViewModel : ViewModelBase
     }
 
     public BudgetLine Line { get; }
+
+    public string AvatarColorKey { get; }
+
+    public string AvatarIcon { get; }
+
+    /// <summary>Moins de 80 % du budget consommé.</summary>
+    public bool IsOk { get; }
+
+    /// <summary>Entre 80 % et 100 % du budget consommé.</summary>
+    public bool IsWarn { get; }
+
+    /// <summary>Budget dépassé.</summary>
+    public bool IsOver { get; }
 
     public string Name { get; }
 

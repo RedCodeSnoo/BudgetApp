@@ -36,9 +36,12 @@ public sealed partial class SeriesRowViewModel : ViewModelBase
         Func<SeriesRowViewModel, Task> edit,
         Func<SeriesRowViewModel, SeriesState, Task> changeState,
         Func<SeriesRowViewModel, Task> delete,
-        Func<SeriesRowViewModel, IReadOnlyList<SeriesOccurrenceItem>> history)
+        Func<SeriesRowViewModel, IReadOnlyList<SeriesOccurrenceItem>> history,
+        CategoryLook? look = null)
     {
         Series = series;
+        AvatarColorKey = look?.ColorKey ?? "gray";
+        AvatarIcon = look?.IconKind ?? "repeat";
         _edit = edit;
         _changeState = changeState;
         _delete = delete;
@@ -77,6 +80,10 @@ public sealed partial class SeriesRowViewModel : ViewModelBase
     }
 
     public Series Series { get; }
+
+    public string AvatarColorKey { get; }
+
+    public string AvatarIcon { get; }
 
     public string Description { get; }
 

@@ -101,6 +101,9 @@ public sealed partial class OperationRowViewModel : ViewModelBase
     /// <summary>Opération datée dans le futur : elle n'affecte pas encore les soldes réels.</summary>
     public bool IsPlanned { get; }
 
+    /// <summary>L'opération est pointée (vue sur le relevé de la banque) sur au moins un de ses comptes.</summary>
+    public bool IsChecked { get; init; }
+
     /// <summary>Un compte de l'opération est archivé : elle n'est ni modifiable ni supprimable tant qu'il l'est (§7.4).</summary>
     public bool IsLocked { get; }
 

@@ -111,8 +111,12 @@
 
         <Border Classes="card" IsVisible="{Binding HasEvolution}">
             <StackPanel Spacing="8">
-                <TextBlock Classes="section-title" Text="Évolution des dépenses (six dernières périodes)" />
-                <charts:BarChart Labels="{Binding EvolutionLabels}" Series="{Binding EvolutionSeries}" Height="240" />
+                <TextBlock Classes="section-title" Text="Évolution des dépenses par catégorie (six dernières périodes)" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" Text="{Binding EvolutionSummary}" />
+                <charts:BarChart Labels="{Binding EvolutionLabels}" Series="{Binding EvolutionSeries}" Stacked="True"
+                                 Overlays="{Binding EvolutionOverlays}" TotalTexts="{Binding EvolutionTotals}" Height="320" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                           Text="Chaque barre empile les dépenses de la période par catégorie (les plus importantes, le reste dans « Autres »). La courbe montre le total des budgets disponibles (report compris) pour la semaine ou le mois ; les pointillés, la moyenne des périodes affichées. Survolez une barre pour lire chaque montant." />
             </StackPanel>
         </Border>
     </StackPanel>

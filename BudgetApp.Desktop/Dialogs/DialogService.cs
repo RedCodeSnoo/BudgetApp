@@ -116,6 +116,39 @@ public sealed class DialogService
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
+    /// <summary>Demande quel relevé bancaire importer (CSV, OFX ou QIF) ; <c>null</c> si l'utilisateur annule.</summary>
+    public async Task<string?> PickStatementFileAsync()
+    {
+        var files = await _owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Importer un relevé bancaire",
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("Relevé bancaire (CSV, OFX, QIF)") { Patterns = ["*.csv", "*.txt", "*.ofx", "*.qif"] }, FilePickerFileTypes.All],
+        });
+        return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+    }
+
+    public Task<bool> ShowStatementImportAsync(StatementImportViewModel import)
+    {
+        var window = new StatementImportWindow { DataContext = import };
+        import.CloseRequested += result => window.Close(result);
+        return window.ShowDialog<bool>(_owner);
+    }
+
+    public Task<bool> ShowReconciliationAsync(ReconciliationViewModel reconciliation)
+    {
+        var window = new ReconciliationWindow { DataContext = reconciliation };
+        reconciliation.CloseRequested += result => window.Close(result);
+        return window.ShowDialog<bool>(_owner);
+    }
+
+    public Task<bool> ShowSavingsGoalFormAsync(SavingsGoalFormViewModel form)
+    {
+        var window = new SavingsGoalFormWindow { DataContext = form };
+        form.CloseRequested += result => window.Close(result);
+        return window.ShowDialog<bool>(_owner);
+    }
+
     /// <summary>Ouvre le formulaire du budget d'une catégorie. Renvoie <c>true</c> si quelque chose a été enregistré.</summary>
     public Task<bool> ShowBudgetFormAsync(BudgetFormViewModel form)
     {

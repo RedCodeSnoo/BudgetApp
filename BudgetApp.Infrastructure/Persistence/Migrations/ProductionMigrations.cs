@@ -34,10 +34,45 @@ public static class ProductionMigrations
         new Migration(5, "CreateSeries", CreateSeriesSql),
         new Migration(6, "CreateSavingsAndEnvelopes", CreateSavingsAndEnvelopesSql),
         new Migration(7, "CreateOperationSplits", CreateOperationSplitsSql),
+        new Migration(8, "CreateChecksGoalsAndRollover", CreateChecksGoalsAndRolloverSql),
     });
 
     // Migration 7 (phase 13) : sous-opérations (§10) d'une dépense ou d'un revenu, dans l'ordre de saisie. Supprimer l'opération supprime ses
     // sous-opérations ; supprimer une catégorie laisse la sous-opération « sans catégorie » (comme une opération, point 25(e)).
+    // Pointage et rapprochement, objectifs d'épargne, report du reste d'un budget (demande de l'utilisateur du 2026-11-25).
+    // operation_checks : une opération pointée pour un compte (un virement se pointe séparément sur ses deux comptes).
+    private const string CreateChecksGoalsAndRolloverSql = """
+    CREATE TABLE operation_checks (
+        operation_id INTEGER NOT NULL REFERENCES operations (id) ON DELETE CASCADE,
+        account_id   INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+        checked_on   TEXT NOT NULL CHECK (checked_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        PRIMARY KEY (operation_id, account_id)
+    );
+
+    CREATE INDEX operation_checks_account ON operation_checks (account_id);
+
+    CREATE TABLE reconciliations (
+        id                      INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id              INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+        statement_date          TEXT NOT NULL CHECK (statement_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        statement_balance_cents INTEGER NOT NULL CHECK (typeof(statement_balance_cents) = 'integer'),
+        validated_on            TEXT NOT NULL CHECK (validated_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
+    );
+
+    CREATE INDEX reconciliations_account ON reconciliations (account_id, statement_date);
+
+    CREATE TABLE savings_goals (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        name         TEXT NOT NULL CHECK (length(name) > 0),
+        account_id   INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+        target_cents INTEGER NOT NULL CHECK (typeof(target_cents) = 'integer' AND target_cents > 0),
+        target_date  TEXT CHECK (target_date IS NULL OR target_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        created_on   TEXT NOT NULL CHECK (created_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
+    );
+
+    ALTER TABLE budgets ADD COLUMN rollover_from TEXT CHECK (rollover_from IS NULL OR rollover_from GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]');
+    """;
+
     private const string CreateOperationSplitsSql = """
     CREATE TABLE operation_splits (
         id           INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -109,6 +109,26 @@ public sealed class BudgetRepository
         });
     }
 
+    /// <summary>
+    /// Active ou désactive le report du reste du budget (demande de l'utilisateur du 2026-11-25). L'activation part du début de la période en
+    /// cours (les périodes passées ne sont jamais reportées après coup) ; une activation déjà en place est conservée. Renvoie faux sans budget.
+    /// </summary>
+    public bool SetRollover(long categoryId, BudgetPeriodKind kind, bool enabled, DateOnly today)
+    {
+        return _database.InTransaction((connection, transaction) =>
+        {
+            var budgetId = FindBudgetId(connection, transaction, categoryId, kind);
+            if (budgetId is null)
+                return false;
+            if (!enabled)
+                connection.Run(transaction, "UPDATE budgets SET rollover_from = NULL WHERE id = $id;", ("$id", budgetId.Value));
+            else
+                connection.Run(transaction, "UPDATE budgets SET rollover_from = $from WHERE id = $id AND rollover_from IS NULL;",
+                    ("$id", budgetId.Value), ("$from", AccountRows.FormatDate(BudgetRules.PeriodContaining(kind, today).Start)));
+            return true;
+        });
+    }
+
     private static void WriteVersion(SqliteConnection connection, SqliteTransaction transaction, long budgetId, DateOnly date, long? cents)
     {
         connection.Run(
@@ -145,13 +165,14 @@ public sealed class BudgetRepository
         }
 
         var budgets = new List<Budget>();
-        using (var command = connection.Command(transaction, "SELECT id, category_id, period_kind FROM budgets ORDER BY id;"))
+        using (var command = connection.Command(transaction, "SELECT id, category_id, period_kind, rollover_from FROM budgets ORDER BY id;"))
         using (var reader = command.ExecuteReader())
         {
             while (reader.Read())
             {
                 var id = reader.GetInt64(0);
-                budgets.Add(new Budget(id, reader.GetInt64(1), (BudgetPeriodKind)reader.GetInt64(2), versions.GetValueOrDefault(id) ?? []));
+                var rollover = reader.IsDBNull(3) ? (DateOnly?)null : DateOnly.ParseExact(reader.GetString(3), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                budgets.Add(new Budget(id, reader.GetInt64(1), (BudgetPeriodKind)reader.GetInt64(2), versions.GetValueOrDefault(id) ?? [], rollover));
             }
         }
 

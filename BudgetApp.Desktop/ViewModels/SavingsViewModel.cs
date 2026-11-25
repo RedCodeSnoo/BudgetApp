@@ -14,6 +14,7 @@ using BudgetApp.Infrastructure.Accounts;
 using BudgetApp.Infrastructure.Categories;
 using BudgetApp.Infrastructure.Envelopes;
 using BudgetApp.Infrastructure.Operations;
+using BudgetApp.Infrastructure.Savings;
 using BudgetApp.Desktop.Controls.Charts;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -51,6 +52,7 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
     private IReadOnlySet<long> _savingsIds = new HashSet<long>();
     private IReadOnlyList<Category> _categoryList = [];
     private DatePeriod _month;
+    private IReadOnlyList<Account> _accountList = [];
 
     public SavingsViewModel(
         AccountRepository accounts,
@@ -137,6 +139,19 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial bool IsCoverageExceeded { get; set; }
 
+    /// <summary>Objectifs d'épargne liés à un compte (demande de l'utilisateur du 2026-11-25) ; donnés par la composition.</summary>
+    public SavingsGoalRepository? GoalStore { get; set; }
+
+    public Func<SavingsGoalFormViewModel, Task<bool>>? OpenGoalForm { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<SavingsGoalRowViewModel> Goals { get; set; } = [];
+
+    [ObservableProperty]
+    public partial bool HasGoals { get; set; }
+
+    public bool CanManageGoals => GoalStore is not null && OpenGoalForm is not null;
+
     [ObservableProperty]
     public partial string LoadError { get; set; } = string.Empty;
 
@@ -148,9 +163,11 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
         IReadOnlyList<Account> accounts;
         IReadOnlyList<AccountType> types;
         EnvelopeData data;
+        IReadOnlyList<SavingsGoal> goals;
         try
         {
             accounts = _accounts.GetAccounts();
+            goals = GoalStore?.GetGoals() ?? [];
             types = _accounts.GetTypes();
             _operationList = _operations.GetOperations();
             _categoryList = _categories.GetCategories();
@@ -163,6 +180,7 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
         }
 
         var today = Today();
+        _accountList = accounts;
         _savingsIds = SavingsOverview.SavingsAccountIds(accounts, types);
         HasSavingsType = types.Any(type => type.IsSavings);
         try
@@ -170,6 +188,7 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
             BuildSavings(accounts, today);
             BuildFlows();
             BuildEnvelopes(accounts, data, today);
+            BuildGoals(accounts, goals, today);
         }
         catch (OverflowException)
         {
@@ -207,6 +226,52 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
     {
         if (await _openEnvelopeForm(new EnvelopeFormViewModel(_envelopes, _categoryList, null, Today, _showMessage)))
             Refresh();
+    }
+
+    [RelayCommand]
+    private async Task NewGoalAsync()
+    {
+        if (GoalStore is null || OpenGoalForm is null)
+            return;
+        if (await OpenGoalForm(new SavingsGoalFormViewModel(GoalStore, _accountList, _savingsIds, null, Today, _showMessage)))
+            Refresh();
+    }
+
+    private void BuildGoals(IReadOnlyList<Account> accounts, IReadOnlyList<SavingsGoal> goals, DateOnly today)
+    {
+        var byId = accounts.ToDictionary(a => a.Id);
+        Goals = goals
+            .Where(g => byId.ContainsKey(g.AccountId))
+            .Select(g => new SavingsGoalRowViewModel(
+                g, byId[g.AccountId].Name, byId[g.AccountId].ColorKey, SavingsGoalRules.Evaluate(g, byId[g.AccountId], _operationList, today), EditGoalAsync, DeleteGoalAsync))
+            .ToList();
+        HasGoals = Goals.Count > 0;
+        OnPropertyChanged(nameof(CanManageGoals));
+    }
+
+    private async Task EditGoalAsync(SavingsGoalRowViewModel row)
+    {
+        if (GoalStore is null || OpenGoalForm is null)
+            return;
+        if (await OpenGoalForm(new SavingsGoalFormViewModel(GoalStore, _accountList, _savingsIds, row.Goal, Today, _showMessage)))
+            Refresh();
+    }
+
+    private async Task DeleteGoalAsync(SavingsGoalRowViewModel row)
+    {
+        if (GoalStore is null || !await _confirm("Supprimer l'objectif", $"Supprimer l'objectif « {row.Name} » ? Le compte et ses opérations ne changent pas."))
+            return;
+        try
+        {
+            GoalStore.Delete(row.Goal.Id);
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            await _showMessage("Objectif non supprimé", "L'objectif n'a pas pu être supprimé. Rien n'a été modifié.");
+            return;
+        }
+
+        Refresh();
     }
 
     private void BuildSavings(IReadOnlyList<Account> accounts, DateOnly today)

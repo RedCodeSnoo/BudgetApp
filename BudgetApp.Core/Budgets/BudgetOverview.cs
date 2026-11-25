@@ -8,7 +8,11 @@ namespace BudgetApp.Core.Budgets;
 /// Une ligne de suivi pour une catégorie de dépense et une période (§11, §12) : budget applicable éventuel, dépenses réelles, et comparaison
 /// seulement s'il y a un budget (une catégorie sans budget n'a pas d'« économie », §12.2).
 /// </summary>
-public sealed record BudgetLine(Category Category, Money? Budget, Money Spent, BudgetStatus? Status);
+/// <param name="Carry">Report reçu des périodes précédentes (zéro sans report) ; le statut compare les dépenses au budget disponible = budget + report.</param>
+public sealed record BudgetLine(Category Category, Money? Budget, Money Spent, BudgetStatus? Status, Money Carry = default)
+{
+    public Money? Available => Budget is { } budget ? budget + Carry : null;
+}
 
 /// <summary>Totaux d'une périodicité et d'une période (§12.3 : on n'additionne jamais les comparaisons hebdomadaires et mensuelles entre elles).</summary>
 public sealed record BudgetTotals(Money Budgeted, Money SpentWithBudget, Money SpentWithoutBudget, Money Remaining);
@@ -51,9 +55,10 @@ public static class BudgetOverview
 
             if (amount is { } value)
             {
-                var status = BudgetRules.Evaluate(value, spent);
-                result.Add(new BudgetLine(category, value, spent, status));
-                budgeted += value;
+                var carry = BudgetRollover.CarryInto(budget!, period, lines);
+                var status = BudgetRules.Evaluate(value + carry, spent);
+                result.Add(new BudgetLine(category, value, spent, status, carry));
+                budgeted += value + carry;
                 spentWithBudget += spent;
                 remaining += status.Remaining;
             }

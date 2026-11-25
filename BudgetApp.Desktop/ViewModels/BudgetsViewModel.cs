@@ -209,7 +209,7 @@ public partial class BudgetsViewModel : ViewModelBase, IRefreshablePage
             spent = Money.Zero;
         }
 
-        var form = new BudgetFormViewModel(_budgets, row.Line.Category, Kind, amount, spent, Today, _showMessage, _confirm);
+        var form = new BudgetFormViewModel(_budgets, row.Line.Category, Kind, amount, spent, Today, _showMessage, _confirm, budget?.RolloverFrom is not null);
         if (await _openForm(form))
             Refresh();
     }

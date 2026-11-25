@@ -1,0 +1,88 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        xmlns:controls="using:BudgetApp.Desktop.Controls"
+        x:Class="BudgetApp.Desktop.Views.ReconciliationWindow"
+        x:DataType="vm:ReconciliationViewModel"
+        Title="{Binding Title}"
+        Width="760" Height="680" MinWidth="620" MinHeight="480"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        FontSize="{DynamicResource FontSizeBody}"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Window.Styles>
+        <Style Selector="TextBlock.income">
+            <Setter Property="Foreground" Value="{DynamicResource IncomeBrush}" />
+        </Style>
+    </Window.Styles>
+
+    <!-- Pointage et rapprochement : cocher les opérations vues sur le relevé, l'écart doit tomber à zéro. Échap = Fermer. -->
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="24" RowSpacing="14">
+        <StackPanel Spacing="4">
+            <TextBlock Classes="page-title" Text="{Binding Title}" />
+            <TextBlock Classes="secondary" TextWrapping="Wrap"
+                       Text="Cochez chaque opération que vous retrouvez sur le relevé de votre banque, puis saisissez le solde du relevé. Le pointage est enregistré aussitôt ; il ne modifie ni les opérations ni les soldes." />
+            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding LastText}" IsVisible="{Binding HasLast}" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="12">
+            <StackPanel Spacing="6">
+                <TextBlock Text="Date du relevé" FontWeight="SemiBold" />
+                <TextBox Text="{Binding StatementDateText}" PlaceholderText="jj/mm/aaaa" AutomationProperties.Name="Date du relevé" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="6">
+                <TextBlock Text="Solde du relevé" FontWeight="SemiBold" />
+                <TextBox x:Name="BalanceBox" Text="{Binding StatementBalanceText}" PlaceholderText="0,00" AutomationProperties.Name="Solde du relevé" />
+            </StackPanel>
+        </Grid>
+
+        <Border Grid.Row="2" Classes="card" Padding="16,12">
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Solde pointé" ToolTip.Tip="Solde initial du compte + opérations pointées" />
+                        <TextBlock Text="{Binding ClearedBalanceText}" FontWeight="Bold" FontSize="18" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Écart (relevé − pointé)" />
+                        <TextBlock Text="{Binding GapText}" FontWeight="Bold" FontSize="18" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <Border Classes="pill ok" IsVisible="{Binding IsBalanced}"><TextBlock Text="Rapproché" /></Border>
+                        <Border Classes="pill over" IsVisible="{Binding HasGap}"><TextBlock Text="Écart à résoudre" /></Border>
+                    </StackPanel>
+                </Grid>
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding UncheckedText}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding InputError}" IsVisible="{Binding HasInputError}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="3" Classes="card" Padding="8">
+            <Grid RowDefinitions="Auto,*">
+                <CheckBox Content="Masquer les opérations déjà pointées" IsChecked="{Binding HideChecked}" Margin="8,0,0,6" />
+                <ScrollViewer Grid.Row="1">
+                    <ItemsControl ItemsSource="{Binding Rows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ReconcileRowViewModel">
+                                <Grid ColumnDefinitions="Auto,96,*,Auto" ColumnSpacing="12" Margin="8,3">
+                                    <CheckBox IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding Description, StringFormat='Pointer {0}'}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding DateText}" Classes="secondary" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Description}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="3" Text="{Binding AmountText}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                               Classes.income="{Binding IsIncome}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+            <Button Content="Fermer" Command="{Binding CloseCommand}" IsCancel="True" />
+            <Button Content="Valider le rapprochement" Command="{Binding ValidateCommand}" IsEnabled="{Binding CanValidate}" Classes="accent" />
+        </StackPanel>
+    </Grid>
+</Window>

@@ -37,6 +37,8 @@ public sealed partial class BudgetRowViewModel : ViewModelBase
         if (line.Status is { } status)
         {
             BudgetText = MoneyFormatter.Format(status.Budget);
+            if (line.Carry.Sign != 0 && line.Budget is { } amount)
+                CarryText = $"{MoneyFormatter.Format(amount)} {(line.Carry.Sign > 0 ? "+" : "−")} report {MoneyFormatter.Format(line.Carry.Sign > 0 ? line.Carry : -line.Carry)}";
             RemainingText = MoneyFormatter.Format(status.Remaining);
             PercentText = status.PercentTenths is { } tenths ? PercentFormatter.FormatTenths(tenths) : "—";
             IsExceeded = status.State == BudgetState.Exceeded;
@@ -69,6 +71,11 @@ public sealed partial class BudgetRowViewModel : ViewModelBase
     public bool IsOver { get; }
 
     public string Name { get; }
+
+    /// <summary>Détail du budget disponible quand un report s'applique : « 300,00 € + report 50,00 € ».</summary>
+    public string CarryText { get; } = string.Empty;
+
+    public bool HasCarry => CarryText.Length > 0;
 
     public string BudgetText { get; }
 

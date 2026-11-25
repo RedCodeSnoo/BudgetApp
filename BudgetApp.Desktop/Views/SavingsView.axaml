@@ -77,6 +77,41 @@
                 </StackPanel>
             </Border>
         </DataTemplate>
+        <!-- Un objectif d'épargne : avancement par rapport au solde réel du compte. -->
+        <DataTemplate x:Key="GoalTemplate" x:DataType="vm:SavingsGoalRowViewModel">
+            <Border Padding="0,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
+                <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
+                        <controls:AccountAvatar ColorKey="{Binding ColorKey}" IconKind="target" Width="38" Height="38" VerticalAlignment="Top" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                <Border Classes="pill ok" IsVisible="{Binding IsReached}"><TextBlock Text="{Binding StatusText}" /></Border>
+                                <Border Classes="pill over" IsVisible="{Binding IsOverdue}"><TextBlock Text="{Binding StatusText}" /></Border>
+                                <Border Classes="pill accent" IsVisible="{Binding IsOnTrack}"><TextBlock Text="{Binding StatusText}" /></Border>
+                                <Border Classes="pill warn" IsVisible="{Binding IsLate}"><TextBlock Text="{Binding StatusText}" /></Border>
+                            </StackPanel>
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding AccountName, StringFormat='Compte : {0}'}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding PercentText}" FontWeight="Bold" FontSize="18" HorizontalAlignment="Right" />
+                            <TextBlock Text="{Binding AmountsText}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" HorizontalAlignment="Right" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                            <Button Classes="icon-action" Command="{Binding EditCommand}" ToolTip.Tip="Modifier" AutomationProperties.Name="Modifier l'objectif">
+                                <controls:Icon Kind="pencil" />
+                            </Button>
+                            <Button Classes="icon-action" Command="{Binding DeleteCommand}" ToolTip.Tip="Supprimer" AutomationProperties.Name="Supprimer l'objectif">
+                                <controls:Icon Kind="trash" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" Height="10" Classes.ok="{Binding IsReached}" Classes.warn="{Binding IsLate}" Classes.over="{Binding IsOverdue}" />
+                    <TextBlock Text="{Binding PlanText}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding PaceText}" IsVisible="{Binding HasPace}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
     </UserControl.Resources>
 
     <UserControl.Styles>
@@ -146,6 +181,28 @@
                     <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
                                Text="Les virements vers l'épargne ne sont pas des dépenses, ni les retraits des revenus. Un virement entre deux comptes d'épargne ne change pas le total. Les ajustements de solde ne sont pas comptés ici." />
                 </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Objectifs d'épargne liés à un compte (demande de l'utilisateur du 2026-11-25). -->
+        <Border Classes="card" IsVisible="{Binding CanManageGoals}">
+            <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="section-title" Text="Objectifs d'épargne" />
+                        <TextBlock Classes="secondary" TextWrapping="Wrap"
+                                   Text="Fixez un montant à atteindre sur un compte, avec ou sans date : l'application suit l'avancement d'après le solde réel du compte." />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="accent" VerticalAlignment="Top" Command="{Binding NewGoalCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:Icon Kind="target" Width="18" Height="18" />
+                            <TextBlock Text="Nouvel objectif" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <TextBlock Classes="secondary" IsVisible="{Binding !HasGoals}" TextWrapping="Wrap"
+                           Text="Aucun objectif pour l'instant. Exemple : 3 000 € sur le livret A pour les vacances d'été." />
+                <ItemsControl ItemsSource="{Binding Goals}" ItemTemplate="{StaticResource GoalTemplate}" />
             </StackPanel>
         </Border>
 

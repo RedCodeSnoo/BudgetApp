@@ -1,0 +1,244 @@
+using BudgetApp.Core.Budgets;
+using BudgetApp.Core.Categories;
+using BudgetApp.Core.Monetary;
+using BudgetApp.Core.Operations;
+using BudgetApp.Core.Recurrences;
+using BudgetApp.Core.Reports;
+using BudgetApp.Desktop.ViewModels;
+using BudgetApp.Infrastructure.Budgets;
+using BudgetApp.Infrastructure.Envelopes;
+using BudgetApp.Infrastructure.Operations;
+using BudgetApp.Infrastructure.Recurrences;
+using BudgetApp.Infrastructure.Savings;
+using static BudgetApp.Tests.OperationTestData;
+
+namespace BudgetApp.Tests;
+
+// Écrans ajoutés le 2026-11-25 : import de relevé, rapprochement, objectifs d'épargne, calendrier et abonnements, report de budget, graphique des
+// économies budgétaires, flux de l'argent. Testés par leurs ViewModels, sans fenêtre, sur base temporaire. Aujourd'hui : 4 novembre 2026.
+public sealed class BankFeaturesViewModelTests : IDisposable
+{
+    private static DateOnly D(int y, int m, int d) => new(y, m, d);
+
+    private static string Plain(string text) => text.Replace(' ', ' ').Replace(' ', ' ').Replace('−', '-');
+
+    private readonly OperationsDatabase _db = new();
+    private readonly DialogLog _log = new();
+
+    public void Dispose() => _db.Dispose();
+
+    private Category NewCategory(string name, CategoryKind kind = CategoryKind.Expense, string? color = null) =>
+        _db.Categories.CreateCategory(new CategoryInput(name, kind, color, null)).Category!;
+
+    private StatementImportViewModel Import(string text) => new(
+        new StatementImportRepository(_db.Database), _db.Accounts.GetAccounts(), _db.Operations.GetOperations(), _db.Categories.GetCategories(),
+        "releve.csv", text, () => Today, _log.ShowMessage);
+
+    [Fact]
+    public void L_import_montre_les_doublons_propose_les_categories_et_enregistre_les_lignes_cochees()
+    {
+        var account = _db.NewAccount("Courant", 100000);
+        var food = NewCategory("Courses");
+        var salary = NewCategory("Salaire", CategoryKind.Income);
+        _db.SaveExpense(account.Id, 4530, food.Id, D(2026, 11, 3), "CB CARREFOUR 02/11");
+        _db.Save(Input(OperationType.Income, "VIR SALAIRE OCTOBRE", 200000, D(2026, 10, 1), account.Id, null, salary.Id));
+
+        var import = Import("Date;Libellé;Montant\n03/11/2026;CB CARREFOUR 02/11;-45,30\n04/11/2026;CB CARREFOUR 03/11;-12,00\n04/11/2026;VIR SALAIRE NOVEMBRE;2100,00\n05/11/2026;Rien;0\n");
+
+        Assert.Equal(4, import.Lines.Count);
+        Assert.Equal([false, true, true, false], import.Lines.Select(l => l.IsSelected));
+        Assert.True(import.Lines[0].IsDuplicate);
+        Assert.False(import.Lines[3].CanImport);
+        Assert.Equal([food.Id, food.Id, salary.Id], import.Lines.Take(3).Select(l => l.SelectedCategory.Id!.Value));
+        Assert.True(import.CanImport);
+        Assert.StartsWith("2 ligne(s) sur 4 à importer : 1 dépense(s) pour 12,00 €, 1 revenu(s) pour 2 100,00 €.", Plain(import.SummaryText));
+
+        import.ImportCommand.Execute(null);
+
+        var operations = _db.Operations.GetOperations();
+        Assert.Equal(4, operations.Count);
+        Assert.Equal("Relevé importé", _log.Messages.Single().Title);
+        var imported = operations.Where(o => o.Description is "CB CARREFOUR 03/11" or "VIR SALAIRE NOVEMBRE").ToList();
+        Assert.Equal(2, imported.Count);
+        Assert.Equal(imported.Select(o => o.Id).Order(), new ReconciliationRepository(_db.Database).GetCheckedIds(account.Id).Order());
+    }
+
+    [Fact]
+    public void Un_csv_sans_en_tete_reconnu_attend_les_colonnes_avant_l_apercu()
+    {
+        _db.NewAccount("Courant");
+        var import = Import("01/11/2026|Pain|-1,20\n02/11/2026|Loyer|-650,00\n");
+
+        Assert.True(import.NeedsMapping);
+        Assert.False(import.CanImport);
+        Assert.Empty(import.Lines);
+        Assert.Equal(4, import.ColumnChoices.Count); // « (aucune) » et trois colonnes
+
+        import.DateColumn = import.ColumnChoices[1];
+        import.DescriptionColumn = import.ColumnChoices[2];
+        import.AmountColumn = import.ColumnChoices[3];
+
+        Assert.Equal(["Pain", "Loyer"], import.Lines.Select(l => l.Description));
+        Assert.True(import.CanImport);
+        Assert.Contains("ex. : 01/11/2026", import.ColumnChoices[1].Label);
+    }
+
+    [Fact]
+    public void Le_rapprochement_suit_l_ecart_et_ne_valide_qu_a_zero()
+    {
+        var account = _db.NewAccount("Courant", 10000);
+        _db.SaveExpense(account.Id, 2500, date: D(2026, 11, 2), description: "Pain");
+        _db.SaveExpense(account.Id, 999, date: D(2026, 11, 20), description: "Futur");
+        var repository = new ReconciliationRepository(_db.Database);
+        var page = new ReconciliationViewModel(repository, _db.Operations, _db.Accounts.GetAccounts().Single(), () => Today, _log.ShowMessage);
+
+        page.StatementBalanceText = "75,00";
+
+        Assert.Equal(["Pain"], page.Rows.Select(r => r.Description)); // l'opération prévue après la date du relevé n'est pas proposée
+        Assert.Equal(("100,00 €", "-25,00 €"), (Plain(page.ClearedBalanceText), Plain(page.GapText)));
+        Assert.False(page.CanValidate);
+
+        page.Rows.Single().IsChecked = true;
+
+        Assert.True(page.IsBalanced);
+        Assert.True(page.CanValidate);
+        Assert.Equal(["Pain"], page.Rows.Select(r => r.Description));
+        page.ValidateCommand.Execute(null);
+        Assert.Equal("Compte rapproché", _log.Messages.Single().Title);
+        Assert.NotNull(repository.GetLast(account.Id));
+
+        page.HideChecked = true;
+        Assert.Empty(page.Rows);
+    }
+
+    [Fact]
+    public void Les_objectifs_d_epargne_s_affichent_avec_leur_avancement()
+    {
+        var account = _db.NewAccount("Livret", 150000);
+        var goals = new SavingsGoalRepository(_db.Database);
+        var page = new SavingsViewModel(_db.Accounts, _db.Operations, _db.Categories, new EnvelopeRepository(_db.Database), new FixedClock(Today),
+            _ => Task.FromResult(false), _ => Task.FromResult(false), _log.ShowMessage, _log.Confirm);
+        SavingsGoalFormViewModel? opened = null;
+        page.GoalStore = goals;
+        page.OpenGoalForm = async form =>
+        {
+            opened = form;
+            var closed = false;
+            form.CloseRequested += result => closed = result;
+            await form.SaveCommand.ExecuteAsync(null);
+            Assert.False(closed);
+            Assert.Equal(("Donnez un nom à l'objectif.", "Saisissez le montant à atteindre."), (form.NameError, form.TargetError));
+            form.Name = "Vacances";
+            form.TargetText = "3 000,00";
+            form.TargetDateText = "04/05/2027";
+            await form.SaveCommand.ExecuteAsync(null);
+            return closed;
+        };
+        page.Refresh();
+        Assert.True(page.CanManageGoals);
+        Assert.False(page.HasGoals);
+
+        page.NewGoalCommand.Execute(null);
+
+        Assert.Equal(account.Id, opened!.SelectedAccount!.Id);
+        var row = page.Goals.Single();
+        Assert.Equal(("Vacances", "50,0 %", "1 500,00 € sur 3 000,00 €"), (row.Name, Plain(row.PercentText), Plain(row.AmountsText)));
+        Assert.Equal("Il reste 1 500,00 € : 250,00 € par mois pendant 6 mois.", Plain(row.PlanText));
+        Assert.True(row.IsLate); // le livret n'augmente pas : aucune date estimée, l'objectif est en retard sur son rythme
+    }
+
+    [Fact]
+    public void Le_calendrier_et_les_abonnements_des_operations_recurrentes()
+    {
+        var account = _db.NewAccount("Courant", 100000);
+        var series = new SeriesRepository(_db.Database);
+        series.Create(new SeriesInput(OperationType.Expense, "Musique", Money.FromCents(1099), account.Id, null, null, null, D(2026, 1, 3), null, Recurrence.Monthly), Today);
+        series.Create(new SeriesInput(OperationType.Expense, "Assurance", Money.FromCents(24000), account.Id, null, null, null, D(2026, 3, 15), null, Recurrence.Yearly), Today);
+        series.Create(new SeriesInput(OperationType.Income, "Salaire", Money.FromCents(200000), account.Id, null, null, null, D(2026, 1, 28), null, Recurrence.Monthly), Today);
+        var page = new RecurringViewModel(series, _db.Accounts, _db.Categories, _db.Operations, new FixedClock(Today), _ => Task.FromResult(false), _log.ShowMessage, _log.Confirm);
+
+        Assert.Equal("Novembre 2026", page.CalendarTitle);
+        Assert.Equal(42, page.CalendarDays.Count); // du lundi 26 octobre au dimanche 6 décembre
+        var third = page.CalendarDays.Single(d => d.InMonth && d.DayText == "3");
+        Assert.Equal(["Musique"], third.Entries.Select(e => e.Description));
+        Assert.False(third.Entries[0].IsUpcoming); // déjà générée
+        var twentyEighth = page.CalendarDays.Single(d => d.InMonth && d.DayText == "28");
+        Assert.True(twentyEighth.Entries.Single().IsUpcoming);
+        Assert.Equal("Sorties du mois : 10,99 € · Entrées : 2 000,00 €", Plain(page.CalendarTotalsText));
+
+        Assert.Equal(["Assurance", "Musique"], page.Subscriptions.Select(s => s.Name));
+        Assert.Equal(("30,99 €", "371,88 €"), (Plain(page.SubscriptionsPerMonthText), Plain(page.SubscriptionsPerYearText)));
+
+        page.NextCalendarMonthCommand.Execute(null);
+        Assert.Equal("Décembre 2026", page.CalendarTitle);
+        Assert.False(page.IsCalendarCurrentMonth);
+    }
+
+    [Fact]
+    public void Le_formulaire_de_budget_active_le_report_et_la_periode_suivante_le_montre()
+    {
+        var account = _db.NewAccount("Courant", 100000);
+        var food = NewCategory("Courses");
+        var budgets = new BudgetRepository(_db.Database);
+        _db.SaveExpense(account.Id, 22000, food.Id, D(2026, 11, 2));
+        BudgetFormViewModel? form = null;
+        var page = new BudgetsViewModel(budgets, _db.Categories, _db.Operations, new FixedClock(Today), async f =>
+        {
+            form = f;
+            var closed = false;
+            f.CloseRequested += result => closed = result;
+            f.AmountText = "300,00";
+            f.Rollover = true;
+            await f.SaveCommand.ExecuteAsync(null);
+            return closed;
+        }, _log.ShowMessage, _log.Confirm);
+
+        page.Rows.Single().EditCommand.Execute(null);
+
+        Assert.Equal("Reporter le reste (ou le dépassement) sur le mois suivant", form!.RolloverText);
+        Assert.Equal(D(2026, 11, 1), budgets.GetBudgets().Single().RolloverFrom);
+        Assert.False(page.Rows.Single().HasCarry);
+        page.NextPeriodCommand.Execute(null);
+        var december = page.Rows.Single();
+        Assert.Equal(("380,00 €", "300,00 € + report 80,00 €"), (Plain(december.BudgetText), Plain(december.CarryText)));
+    }
+
+    [Fact]
+    public void Les_economies_budgetaires_empilent_les_categories_avec_budget_et_moyenne()
+    {
+        var account = _db.NewAccount("Courant", 100000);
+        var food = NewCategory("Courses", color: "green");
+        var fun = NewCategory("Loisirs", color: "red");
+        var budgets = new BudgetRepository(_db.Database);
+        budgets.SetBudget(food.Id, BudgetPeriodKind.Monthly, Money.FromCents(30000), D(2026, 1, 1));
+        _db.SaveExpense(account.Id, 20000, food.Id, D(2026, 10, 2));
+        _db.SaveExpense(account.Id, 5000, fun.Id, D(2026, 10, 3));
+        _db.SaveExpense(account.Id, 10000, food.Id, D(2026, 11, 2));
+        var page = new BudgetSavingsViewModel(_db.Operations, _db.Accounts, _db.Categories, budgets, new FixedClock(Today));
+
+        Assert.Equal(6, page.EvolutionLabels.Count);
+        Assert.Equal([("Courses", "green"), ("Loisirs", "red")], page.EvolutionSeries.Select(s => (s.Name, s.ColorKey)));
+        Assert.Equal("100,00 €", Plain(page.EvolutionSeries[0].ValueTexts[5]));
+        Assert.Equal("250,00 €", Plain(page.EvolutionTotals[4]));
+        Assert.Equal(2, page.EvolutionOverlays.Count);
+        Assert.Equal("Budget disponible", page.EvolutionOverlays[0].Name);
+        Assert.True(page.EvolutionOverlays[1].Dashed);
+        Assert.Contains("moyenne des 6 périodes", page.EvolutionSummary);
+    }
+
+    [Fact]
+    public void Les_statistiques_montrent_le_flux_de_l_argent()
+    {
+        var account = _db.NewAccount("Courant", 100000);
+        var salary = NewCategory("Salaire", CategoryKind.Income, "blue");
+        var food = NewCategory("Courses", color: "green");
+        _db.Save(Input(OperationType.Income, "Salaire", 200000, D(2026, 11, 1), account.Id, null, salary.Id));
+        _db.SaveExpense(account.Id, 50000, food.Id, D(2026, 11, 2));
+        var page = new StatisticsViewModel(_db.Operations, _db.Accounts, _db.Categories, new BudgetRepository(_db.Database), new FixedClock(Today));
+
+        Assert.True(page.HasFlow);
+        Assert.Equal([("Salaire", "2 000,00 €", "100,0 %")], page.FlowSources.Select(s => (s.Label, Plain(s.ValueText), Plain(s.Detail!))));
+        Assert.Equal([("Courses", "green"), ("Non dépensé", "teal")], page.FlowUses.Select(s => (s.Label, s.ColorKey)));
+        Assert.Equal("2 000,00 €", Plain(page.FlowTotalText));
+    }
+}

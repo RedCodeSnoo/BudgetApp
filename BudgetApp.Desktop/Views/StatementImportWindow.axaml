@@ -1,0 +1,123 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        x:Class="BudgetApp.Desktop.Views.StatementImportWindow"
+        x:DataType="vm:StatementImportViewModel"
+        Title="Importer un relevé bancaire"
+        Width="980" Height="760" MinWidth="760" MinHeight="520"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        FontSize="{DynamicResource FontSizeBody}"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Window.Resources>
+        <DataTemplate x:Key="ChoiceTemplate" x:DataType="vm:FilterChoiceViewModel">
+            <TextBlock Text="{Binding Label}" />
+        </DataTemplate>
+        <DataTemplate x:Key="ColumnTemplate" x:DataType="vm:ColumnChoice">
+            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+        </DataTemplate>
+    </Window.Resources>
+    <Window.Styles>
+        <Style Selector="TextBlock.income">
+            <Setter Property="Foreground" Value="{DynamicResource IncomeBrush}" />
+        </Style>
+    </Window.Styles>
+
+    <!-- Aperçu d'un import : rien n'est enregistré avant « Importer ». Échap = Annuler. -->
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="24" RowSpacing="12">
+        <StackPanel Spacing="4">
+            <TextBlock Classes="page-title" Text="Importer un relevé bancaire" />
+            <TextBlock Classes="secondary" Text="{Binding FileText}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="6">
+                <TextBlock Text="Compte du relevé" FontWeight="SemiBold" />
+                <ComboBox ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}" ItemTemplate="{StaticResource ChoiceTemplate}"
+                          HorizontalAlignment="Stretch" AutomationProperties.Name="Compte du relevé" />
+            </StackPanel>
+            <CheckBox Grid.Column="1" VerticalAlignment="Bottom" IsChecked="{Binding MarkChecked}" Content="Marquer les opérations importées comme pointées" />
+        </Grid>
+
+        <!-- Correspondance des colonnes d'un CSV (reconnue d'après les noms des colonnes, modifiable). -->
+        <Border Grid.Row="2" Classes="card" Padding="14,10" IsVisible="{Binding IsCsv}">
+            <StackPanel Spacing="8">
+                <TextBlock Text="Colonnes du fichier" FontWeight="SemiBold" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" IsVisible="{Binding NeedsMapping}"
+                           Text="Les colonnes n'ont pas été reconnues par leur nom : indiquez où se trouvent la date, le libellé et le montant." />
+                <Grid ColumnDefinitions="*,*,*,*,*" ColumnSpacing="10">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Date" />
+                        <ComboBox ItemsSource="{Binding ColumnChoices}" SelectedItem="{Binding DateColumn}" ItemTemplate="{StaticResource ColumnTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Colonne de la date" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Libellé" />
+                        <ComboBox ItemsSource="{Binding ColumnChoices}" SelectedItem="{Binding DescriptionColumn}" ItemTemplate="{StaticResource ColumnTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Colonne du libellé" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="4">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Montant signé" />
+                        <ComboBox ItemsSource="{Binding ColumnChoices}" SelectedItem="{Binding AmountColumn}" ItemTemplate="{StaticResource ColumnTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Colonne du montant" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Spacing="4">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="ou Débit" />
+                        <ComboBox ItemsSource="{Binding ColumnChoices}" SelectedItem="{Binding DebitColumn}" ItemTemplate="{StaticResource ColumnTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Colonne du débit" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4" Spacing="4">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="et Crédit" />
+                        <ComboBox ItemsSource="{Binding ColumnChoices}" SelectedItem="{Binding CreditColumn}" ItemTemplate="{StaticResource ColumnTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Colonne du crédit" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="3" Classes="card" Padding="8">
+            <Grid RowDefinitions="Auto,*">
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="6,0,0,6">
+                    <Button Content="Tout cocher" Command="{Binding SelectAllCommand}" />
+                    <Button Content="Tout décocher" Command="{Binding SelectNoneCommand}" />
+                </StackPanel>
+                <ScrollViewer Grid.Row="1">
+                    <ItemsControl ItemsSource="{Binding Lines}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ImportLineViewModel">
+                                <Grid ColumnDefinitions="Auto,92,*,Auto,110,220" ColumnSpacing="10" Margin="6,3">
+                                    <CheckBox IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanImport}" AutomationProperties.Name="{Binding Description, StringFormat='Importer {0}'}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding DateText}" Classes="secondary" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Description}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
+                                    <Border Grid.Column="3" Classes="pill warn" IsVisible="{Binding HasStatus}" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding StatusText}" />
+                                    </Border>
+                                    <TextBlock Grid.Column="4" Text="{Binding AmountText}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               Classes.income="{Binding IsIncome}" />
+                                    <ComboBox Grid.Column="5" ItemsSource="{Binding CategoryChoices}" SelectedItem="{Binding SelectedCategory}" HorizontalAlignment="Stretch"
+                                              IsEnabled="{Binding CanImport}" AutomationProperties.Name="Catégorie">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:FilterChoiceViewModel">
+                                                <TextBlock Text="{Binding Label}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <StackPanel Grid.Row="4" Spacing="6">
+            <TextBlock Text="{Binding SummaryText}" TextWrapping="Wrap" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding ErrorsText}" IsVisible="{Binding HasErrors}" TextWrapping="Wrap" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" />
+            <TextBlock Text="{Binding ProblemText}" IsVisible="{Binding HasProblem}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource DangerTextBrush}" />
+            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                       Text="Une sortie d'argent devient une dépense, une entrée un revenu. Les catégories proposées viennent de vos opérations au libellé semblable. Les virements entre vos comptes ne sont pas reconnus : décochez-les si vous les avez déjà saisis." />
+        </StackPanel>
+
+        <StackPanel Grid.Row="5" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+            <Button Content="Annuler" Command="{Binding CancelCommand}" IsCancel="True" />
+            <Button Content="Importer" Command="{Binding ImportCommand}" IsEnabled="{Binding CanImport}" Classes="accent" />
+        </StackPanel>
+    </Grid>
+</Window>

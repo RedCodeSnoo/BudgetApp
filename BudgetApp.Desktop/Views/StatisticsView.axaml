@@ -130,6 +130,19 @@
             </Border>
         </Grid>
 
+        <!-- Diagramme de flux : d'où vient l'argent de la période et où il va (demande de l'utilisateur du 2026-11-25). -->
+        <Border Classes="card">
+            <StackPanel Spacing="10">
+                <TextBlock Classes="section-title" Text="Flux de l'argent" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                           Text="À gauche, d'où vient l'argent ; à droite, où il va. L'épaisseur de chaque ruban est proportionnelle au montant. Survolez un bloc pour le détail." />
+                <TextBlock Classes="secondary" Text="Aucun mouvement sur cette période." IsVisible="{Binding !HasFlow}" />
+                <charts:SankeyChart Sources="{Binding FlowSources}" Uses="{Binding FlowUses}" CenterTitle="Total" CenterValue="{Binding FlowTotalText}"
+                                    Height="400" IsVisible="{Binding HasFlow}" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" Text="{Binding FlowNote}" IsVisible="{Binding HasFlow}" />
+            </StackPanel>
+        </Border>
+
         <!-- Où va l'argent, d'où il vient. -->
         <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
             <Border Classes="card">

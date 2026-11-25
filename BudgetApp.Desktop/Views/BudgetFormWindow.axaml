@@ -25,6 +25,13 @@
         <Border IsVisible="{Binding HasEffect}" Padding="10,8" CornerRadius="8" Background="{DynamicResource AccentSoftBrush}">
             <TextBlock Text="{Binding EffectText}" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeCaption}" />
         </Border>
+        <StackPanel Spacing="4">
+            <CheckBox IsChecked="{Binding Rollover}" AutomationProperties.Name="Reporter le reste">
+                <TextBlock Text="{Binding RolloverText}" TextWrapping="Wrap" />
+            </CheckBox>
+            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" Margin="28,0,0,0"
+                       Text="Ce qui n'est pas dépensé s'ajoute au budget suivant ; un dépassement le diminue. Le report commence avec la période en cours." />
+        </StackPanel>
         <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
                    Text="Le montant s'applique à la période en cours et aux suivantes ; les périodes passées gardent leur budget." />
         <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">

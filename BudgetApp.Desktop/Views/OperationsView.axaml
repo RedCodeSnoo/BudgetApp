@@ -29,6 +29,9 @@
                                 <TextBlock Text="Prévue" FontSize="{DynamicResource FontSizeCaption}"
                                            Foreground="{DynamicResource WarningTextBrush}" />
                             </Border>
+                            <Border IsVisible="{Binding IsChecked}" Classes="pill ok" VerticalAlignment="Center" ToolTip.Tip="Vue sur le relevé de la banque">
+                                <TextBlock Text="Pointée" />
+                            </Border>
                             <Border IsVisible="{Binding HasDetailBadge}" Padding="8,1" CornerRadius="10" VerticalAlignment="Center"
                                     Background="{DynamicResource NavHoverBrush}"
                                     BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1">
@@ -79,12 +82,20 @@
     <StackPanel Spacing="24">
         <Grid ColumnDefinitions="*,Auto">
             <controls:PageHeader Title="Opérations" Subtitle="Consultez vos dépenses, revenus, virements et ajustements" />
-            <Button Grid.Column="1" Classes="accent" VerticalAlignment="Top" Command="{Binding NewOperationCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <controls:Icon Kind="plus" Width="18" Height="18" />
-                    <TextBlock Text="Nouvelle opération" VerticalAlignment="Center" />
-                </StackPanel>
-            </Button>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Top">
+                <Button Command="{Binding ImportStatementCommand}" IsVisible="{Binding CanImport}" ToolTip.Tip="Importer un relevé CSV, OFX ou QIF de votre banque">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:Icon Kind="upload" Width="18" Height="18" />
+                        <TextBlock Text="Importer un relevé" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="accent" Command="{Binding NewOperationCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:Icon Kind="plus" Width="18" Height="18" />
+                        <TextBlock Text="Nouvelle opération" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
         </Grid>
 
         <Border Classes="card" IsVisible="{Binding HasLoadError}">

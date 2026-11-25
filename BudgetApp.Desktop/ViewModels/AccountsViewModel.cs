@@ -127,7 +127,7 @@ public partial class AccountsViewModel : ViewModelBase, IRefreshablePage
         var today = Today();
         var balances = accounts.ToDictionary(account => account.Id, account => RealBalance(account, operations, today));
         var rows = accounts
-            .Select(account => new AccountRowViewModel(account, balances[account.Id], typeNames.GetValueOrDefault(account.TypeId, string.Empty), row => _ = EditAsync(row), row => _ = ToggleArchiveAsync(row), row => _ = DeleteAccountAsync(row), AdjustAsync))
+            .Select(account => new AccountRowViewModel(account, balances[account.Id], typeNames.GetValueOrDefault(account.TypeId, string.Empty), row => _ = EditAsync(row), row => _ = ToggleArchiveAsync(row), row => _ = DeleteAccountAsync(row), AdjustAsync, OpenReconciliation is null ? null : ReconcileAsync))
             .ToList();
         ActiveRows = rows.Where(row => !row.IsArchived).ToList();
         ArchivedRows = rows.Where(row => row.IsArchived).ToList();
@@ -254,6 +254,17 @@ public partial class AccountsViewModel : ViewModelBase, IRefreshablePage
     /// Ouvre le formulaire d'ajustement du solde du compte (type et compte imposés, solde constaté prérempli avec le solde réel actuel).
     /// L'ajustement est créé par le formulaire, avec les règles de la page Opérations ; la page se relit ensuite.
     /// </summary>
+    /// <summary>Ouvre la fenêtre de pointage et de rapprochement d'un compte (donnée par la composition ; absente : bouton masqué).</summary>
+    public Func<Core.Accounts.Account, Task>? OpenReconciliation { get; set; }
+
+    private async Task ReconcileAsync(AccountRowViewModel row)
+    {
+        if (OpenReconciliation is null)
+            return;
+        await OpenReconciliation(row.Account);
+        Refresh();
+    }
+
     private async Task AdjustAsync(AccountRowViewModel row)
     {
         var form = OperationFormViewModel.ForAdjustment(_operations, row.Account, row.RealBalance, Today, _showMessage, _confirmNegativeBalance);

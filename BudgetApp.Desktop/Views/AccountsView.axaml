@@ -43,6 +43,10 @@
                                 ToolTip.Tip="Ajuster le solde" AutomationProperties.Name="{Binding AdjustLabel}">
                             <controls:Icon Kind="coins" />
                         </Button>
+                        <Button Classes="icon-action" Command="{Binding ReconcileCommand}" IsVisible="{Binding CanReconcile}"
+                                ToolTip.Tip="Pointer et rapprocher avec le relevé" AutomationProperties.Name="{Binding ReconcileLabel}">
+                            <controls:Icon Kind="list-details" />
+                        </Button>
                         <Button Classes="icon-action" Command="{Binding ToggleArchiveCommand}"
                                 ToolTip.Tip="{Binding ToggleArchiveTip}" AutomationProperties.Name="{Binding ToggleArchiveLabel}">
                             <controls:Icon Kind="{Binding ToggleArchiveIcon}" />

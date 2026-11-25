@@ -84,6 +84,18 @@ public sealed class SeriesRepository
         return ids;
     }
 
+    /// <summary>Pour chaque opération générée par une série : l'identifiant de cette série (calendrier des échéances).</summary>
+    public IReadOnlyDictionary<long, long> GetGeneratedSeriesOf()
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.Command(null, "SELECT operation_id, series_id FROM series_occurrences WHERE operation_id IS NOT NULL;");
+        using var reader = command.ExecuteReader();
+        var map = new Dictionary<long, long>();
+        while (reader.Read())
+            map[reader.GetInt64(0)] = reader.GetInt64(1);
+        return map;
+    }
+
     /// <summary>Crée une série puis génère aussitôt ses échéances passées ou du jour (§8.5.3 : une date de début passée génère rétroactivement).</summary>
     public SeriesSaveResult Create(SeriesInput input, DateOnly today)
     {

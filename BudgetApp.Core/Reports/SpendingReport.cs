@@ -25,6 +25,16 @@ public sealed record SpendingReportResult(IReadOnlyList<CategorySpendingLine> Li
 /// mensuelles ne sont jamais additionnées (décision D13.5). La moyenne historique porte sur les six périodes complètes précédentes du
 /// même genre au plus, à partir de la première dépense enregistrée (décision D13.6), avec un seul arrondi au centime le plus proche.
 /// </summary>
+/// <summary>Une couche du graphique empilé : une catégorie (ou « sans catégorie »), ou le regroupement « Autres », avec un montant par période.</summary>
+public sealed record EvolutionGroup(long? CategoryId, bool IsOthers, int OthersCount, IReadOnlyList<Money> Amounts);
+
+/// <summary>
+/// Évolution des dépenses par catégorie sur plusieurs périodes : couches par catégorie, total par période, budget disponible total par période
+/// (null quand aucun budget ne s'applique ou que la comparaison n'a pas de sens) et moyenne des totaux affichés.
+/// </summary>
+public sealed record CategoryEvolution(
+    IReadOnlyList<DatePeriod> Periods, IReadOnlyList<EvolutionGroup> Groups, IReadOnlyList<Money> Totals, IReadOnlyList<Money?> Budgets, Money Average);
+
 public static class SpendingReport
 {
     public const int AveragePeriods = 6;
@@ -67,7 +77,7 @@ public static class SpendingReport
             if (compare && budgets.FirstOrDefault(b => b.CategoryId == category.Id && b.Kind == budgetKind) is { } budget
                 && BudgetRules.AmountFor(budget, period) is { } amount)
             {
-                comparison = BudgetRules.Evaluate(amount, spent);
+                comparison = BudgetRules.Evaluate(amount + BudgetRollover.CarryInto(budget, period, lines), spent);
                 differenceSum += comparison.Remaining.Cents;
                 anyComparison = true;
             }
@@ -105,6 +115,97 @@ public static class SpendingReport
         periods.AddRange(ReportPeriods.PreviousPeriods(kind, period, count - 1, DateOnly.MinValue));
         periods.Reverse();
         return periods.Select(p => (p, SpendingLines.Total(lines, p, categoryId, accountId))).ToList();
+    }
+
+    /// <summary>
+    /// Dépenses des <paramref name="count"/> dernières périodes jusqu'à <paramref name="period"/>, détaillées par catégorie : les
+    /// <paramref name="maxGroups"/> catégories les plus dépensières sur l'ensemble des périodes, le reste regroupé dans « Autres ». Le budget de
+    /// chaque période est la somme des budgets disponibles (montant + report) de même périodicité ; il n'existe que pour la semaine et le mois,
+    /// sans filtre de compte (§12.3). La moyenne est celle des totaux affichés, arrondie au centime.
+    /// </summary>
+    public static CategoryEvolution EvolutionByCategory(
+        ReportPeriodKind kind,
+        DatePeriod period,
+        IReadOnlyList<Budget> budgets,
+        IReadOnlyList<SpendingLine> lines,
+        int count,
+        int maxGroups = 5,
+        long? categoryId = null,
+        long? accountId = null)
+    {
+        ArgumentNullException.ThrowIfNull(budgets);
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxGroups, 1);
+        var periods = Evolution(kind, period, lines, count, categoryId, accountId).Select(e => e.Period).ToList();
+        if (periods.Count == 0)
+            return new CategoryEvolution([], [], [], [], Money.Zero);
+
+        var selected = lines.Where(l => (categoryId is null || l.CategoryId == categoryId) && (accountId is null || l.AccountId == accountId)).ToList();
+        var perCategory = new Dictionary<long, Int128[]>();
+        const long NoCategory = long.MinValue;
+        foreach (var line in selected)
+        {
+            var index = periods.FindIndex(p => p.Contains(line.Date));
+            if (index < 0)
+                continue;
+            var key = line.CategoryId ?? NoCategory;
+            if (!perCategory.TryGetValue(key, out var sums))
+                perCategory[key] = sums = new Int128[periods.Count];
+            sums[index] += line.Amount.Cents;
+        }
+
+        var ranked = perCategory
+            .Select(pair => (pair.Key, pair.Value, Total: pair.Value.Aggregate((Int128)0, (a, b) => a + b)))
+            .Where(item => item.Total != 0)
+            .OrderByDescending(item => item.Total)
+            .ThenBy(item => item.Key)
+            .ToList();
+        var groups = new List<EvolutionGroup>();
+        var keep = ranked.Count <= maxGroups + 1 ? ranked.Count : maxGroups;
+        foreach (var item in ranked.Take(keep))
+            groups.Add(new EvolutionGroup(item.Key == NoCategory ? null : item.Key, false, 0, item.Value.Select(ToMoney).ToList()));
+        if (ranked.Count > keep)
+        {
+            var others = new Int128[periods.Count];
+            foreach (var item in ranked.Skip(keep))
+            {
+                for (var i = 0; i < others.Length; i++)
+                    others[i] += item.Value[i];
+            }
+
+            groups.Add(new EvolutionGroup(null, true, ranked.Count - keep, others.Select(ToMoney).ToList()));
+        }
+
+        var totals = Enumerable.Range(0, periods.Count)
+            .Select(i => ToMoney(perCategory.Values.Aggregate((Int128)0, (sum, sums) => sum + sums[i])))
+            .ToList();
+
+        var budgetKind = kind switch
+        {
+            ReportPeriodKind.Week => BudgetPeriodKind.Weekly,
+            ReportPeriodKind.Month => BudgetPeriodKind.Monthly,
+            _ => (BudgetPeriodKind?)null,
+        };
+        var budgetValues = periods.Select(p =>
+        {
+            if (budgetKind is null || accountId is not null)
+                return (Money?)null;
+            Int128 sum = 0;
+            var any = false;
+            foreach (var budget in budgets.Where(b => b.Kind == budgetKind && (categoryId is null || b.CategoryId == categoryId)))
+            {
+                if (BudgetRules.AmountFor(budget, p) is not { } amount)
+                    continue;
+                sum += amount.Cents + BudgetRollover.CarryInto(budget, p, lines).Cents;
+                any = true;
+            }
+
+            return any ? ToMoney(sum) : (Money?)null;
+        }).ToList();
+
+        var average = ToMoney(RoundedDivision.Divide(totals.Aggregate((Int128)0, (sum, t) => sum + t.Cents), totals.Count));
+        return new CategoryEvolution(periods, groups, totals, budgetValues, average);
     }
 
     private static (Money? Average, int Count) Average(

@@ -16,6 +16,7 @@ using BudgetApp.Infrastructure.Operations;
 using BudgetApp.Infrastructure.Persistence;
 using BudgetApp.Infrastructure.Persistence.Migrations;
 using BudgetApp.Infrastructure.Recurrences;
+using BudgetApp.Infrastructure.Savings;
 using BudgetApp.Infrastructure.Settings;
 
 namespace BudgetApp.Desktop.Composition;
@@ -46,6 +47,10 @@ public static class MainComposition
         var budgetRepository = new BudgetRepository(database);
         var seriesRepository = new SeriesRepository(database);
         var envelopeRepository = new EnvelopeRepository(database);
+        var reconciliationRepository = new ReconciliationRepository(database);
+        var importRepository = new StatementImportRepository(database);
+        var goalRepository = new SavingsGoalRepository(database);
+        DateOnly Today() => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
         var dialogs = new DialogService(owner);
         var accounts = new AccountsViewModel(
@@ -115,6 +120,20 @@ public static class MainComposition
 
         // Le formulaire d'opération propose les enveloppes (phase 12) depuis la page Opérations et le tableau de bord.
         operations.EnvelopeSource = () => envelopeRepository.GetData().Envelopes;
+
+        // Import de relevés, pointage et rapprochement, objectifs d'épargne (demande de l'utilisateur du 2026-11-25).
+        operations.CheckSource = reconciliationRepository.GetChecks;
+        operations.PickStatementFile = dialogs.PickStatementFileAsync;
+        operations.OpenImport = dialogs.ShowStatementImportAsync;
+        operations.ImportFactory = (fileName, text) => new StatementImportViewModel(
+            importRepository, repository.GetAccounts(), operationRepository.GetOperations(), categoryRepository.GetCategories(), fileName, text, Today,
+            (title, message) => dialogs.ShowMessageAsync(title, message));
+        accounts.OpenReconciliation = account => dialogs.ShowReconciliationAsync(new ReconciliationViewModel(
+            reconciliationRepository, operationRepository, account, Today, (title, message) => dialogs.ShowMessageAsync(title, message)));
+        savings.GoalStore = goalRepository;
+        savings.OpenGoalForm = dialogs.ShowSavingsGoalFormAsync;
+        accounts.Refresh();
+        savings.Refresh();
         home.EnvelopeSource = () => envelopeRepository.GetData().Envelopes;
         var pages = new MainPages(
             Dashboard: home,

@@ -7,8 +7,10 @@ using Avalonia.Media;
 namespace BudgetApp.Desktop.Controls.Charts;
 
 /// <summary>
-/// Graphique en barres groupées : un groupe par libellé (mois, semaine…), une barre par série (revenus, dépenses…), axe des montants gradué,
-/// légende, groupe survolé surligné avec une infobulle qui écrit chaque montant. Les séries prévisionnelles sont estompées et bordées de pointillés.
+/// Graphique en barres : un groupe par libellé (mois, semaine…), une barre par série (revenus, dépenses…) ou, avec <see cref="Stacked"/>, une
+/// seule barre par groupe où les séries s'empilent (dépenses par catégorie). <see cref="Overlays"/> ajoute des courbes par-dessus les barres
+/// (budget, moyenne). Axe des montants gradué, légende, groupe survolé surligné avec une infobulle qui écrit chaque montant. Les séries
+/// prévisionnelles sont estompées et bordées de pointillés.
 /// </summary>
 public sealed class BarChart : ChartBase
 {
@@ -18,9 +20,18 @@ public sealed class BarChart : ChartBase
     public static readonly StyledProperty<IReadOnlyList<ChartSeries>?> SeriesProperty =
         AvaloniaProperty.Register<BarChart, IReadOnlyList<ChartSeries>?>(nameof(Series));
 
+    public static readonly StyledProperty<bool> StackedProperty =
+        AvaloniaProperty.Register<BarChart, bool>(nameof(Stacked));
+
+    public static readonly StyledProperty<IReadOnlyList<ChartSeries>?> OverlaysProperty =
+        AvaloniaProperty.Register<BarChart, IReadOnlyList<ChartSeries>?>(nameof(Overlays));
+
+    public static readonly StyledProperty<IReadOnlyList<string>?> TotalTextsProperty =
+        AvaloniaProperty.Register<BarChart, IReadOnlyList<string>?>(nameof(TotalTexts));
+
     static BarChart()
     {
-        AffectsRender<BarChart>(LabelsProperty, SeriesProperty);
+        AffectsRender<BarChart>(LabelsProperty, SeriesProperty, StackedProperty, OverlaysProperty, TotalTextsProperty);
     }
 
     public IReadOnlyList<string>? Labels
@@ -35,18 +46,46 @@ public sealed class BarChart : ChartBase
         set => SetValue(SeriesProperty, value);
     }
 
+    /// <summary>Vrai : les séries s'empilent dans une seule barre par groupe (valeurs positives).</summary>
+    public bool Stacked
+    {
+        get => GetValue(StackedProperty);
+        set => SetValue(StackedProperty, value);
+    }
+
+    /// <summary>Courbes dessinées par-dessus les barres (une valeur par libellé ; pointillés pour une série <see cref="ChartSeries.Dashed"/>).</summary>
+    public IReadOnlyList<ChartSeries>? Overlays
+    {
+        get => GetValue(OverlaysProperty);
+        set => SetValue(OverlaysProperty, value);
+    }
+
+    /// <summary>Total écrit dans l'infobulle de chaque groupe (barres empilées).</summary>
+    public IReadOnlyList<string>? TotalTexts
+    {
+        get => GetValue(TotalTextsProperty);
+        set => SetValue(TotalTextsProperty, value);
+    }
+
     public override void Render(DrawingContext context)
     {
         var labels = Labels ?? [];
         var series = Series ?? [];
-        if (labels.Count == 0 || series.Count == 0 || Bounds.Width < 60 || Bounds.Height < 60)
+        var overlays = Overlays ?? [];
+        if (labels.Count == 0 || series.Count + overlays.Count == 0 || Bounds.Width < 60 || Bounds.Height < 60)
             return;
 
-        var legendHeight = DrawLegend(context, series, 0);
-        var (min, max, step) = NiceScale(series.SelectMany(s => s.Values).Where(v => v is not null).Select(v => v!.Value));
+        var legendHeight = DrawLegend(context, [.. series, .. overlays], 0, overlays);
+        var stacked = Stacked;
+        var barValues = stacked
+            ? Enumerable.Range(0, labels.Count).Select(i => series.Sum(s => i < s.Values.Count ? Math.Max(0, s.Values[i] ?? 0) : 0))
+            : series.SelectMany(s => s.Values).Where(v => v is not null).Select(v => v!.Value);
+        var (min, max, step) = NiceScale(barValues.Concat(overlays.SelectMany(s => s.Values).Where(v => v is not null).Select(v => v!.Value)));
         var axisWidth = Enumerable.Range(0, (int)Math.Round((max - min) / step) + 1)
             .Max(i => Text(AxisText(min + i * step), 11, Brush("TextSecondaryBrush")).Width) + 10;
         var plot = new Rect(axisWidth, legendHeight + 6, Bounds.Width - axisWidth, Bounds.Height - legendHeight - 6 - 24);
+        if (plot.Height < 20)
+            return;
         double Y(double v) => plot.Bottom - (v - min) / (max - min) * plot.Height;
 
         var grid = new Pen(Brush("GridLineBrush"), 1);
@@ -65,48 +104,143 @@ public sealed class BarChart : ChartBase
         if (hovered >= 0)
             context.DrawRectangle(Brush("NavHoverBrush"), null, new Rect(plot.Left + hovered * groupWidth + 2, plot.Top, groupWidth - 4, plot.Height), 8, 8);
 
-        var barWidth = Math.Min(26, groupWidth * 0.72 / series.Count);
         var zero = Y(0);
+        if (stacked)
+            DrawStacked(context, labels.Count, series, groupWidth, plot, Y);
+        else
+            DrawGrouped(context, labels.Count, series, groupWidth, plot, Y, zero);
+
         var everyOther = groupWidth < 46 ? (int)Math.Ceiling(46 / groupWidth) : 1;
-        for (var i = 0; i < labels.Count; i++)
+        for (var i = 0; i < labels.Count; i += everyOther)
+        {
+            var label = Text(labels[i], 11, Brush("TextSecondaryBrush"));
+            context.DrawText(label, new Point(plot.Left + i * groupWidth + groupWidth / 2 - label.Width / 2, plot.Bottom + 6));
+        }
+
+        context.DrawLine(new Pen(Brush("AppBorderBrush"), 1), new Point(plot.Left, zero), new Point(plot.Right, zero));
+
+        foreach (var overlay in overlays)
+            DrawOverlay(context, overlay, groupWidth, plot, Y);
+
+        if (hovered >= 0 && Hover is { } point)
+        {
+            var lines = new List<(IBrush?, string)>();
+            // Empilées : la série du haut de la barre est listée en premier, comme à l'écran.
+            foreach (var s in stacked ? series.Reverse() : series)
+            {
+                if (hovered < s.ValueTexts.Count && (!stacked || (hovered < s.Values.Count && s.Values[hovered] is > 0)))
+                    lines.Add((Brush(s.ColorKey), $"{s.Name}{(s.Dashed ? " (prévision)" : string.Empty)} : {s.ValueTexts[hovered]}"));
+            }
+
+            if (TotalTexts is { } totals && hovered < totals.Count)
+                lines.Add((null, "Total : " + totals[hovered]));
+            foreach (var s in overlays.Where(s => hovered < s.ValueTexts.Count && hovered < s.Values.Count && s.Values[hovered] is not null))
+                lines.Add((Brush(s.ColorKey), $"{s.Name} : {s.ValueTexts[hovered]}"));
+            DrawTooltip(context, point, labels[hovered], lines);
+        }
+    }
+
+    private void DrawGrouped(DrawingContext context, int count, IReadOnlyList<ChartSeries> series, double groupWidth, Rect plot, Func<double, double> y, double zero)
+    {
+        if (series.Count == 0)
+            return;
+        var barWidth = Math.Min(26, groupWidth * 0.72 / series.Count);
+        for (var i = 0; i < count; i++)
         {
             var groupLeft = plot.Left + i * groupWidth + (groupWidth - barWidth * series.Count - 4 * (series.Count - 1)) / 2;
             for (var s = 0; s < series.Count; s++)
             {
                 if (i >= series[s].Values.Count || series[s].Values[i] is not { } value)
                     continue;
-                var top = Math.Min(Y(value), zero);
-                var height = Math.Max(1.5, Math.Abs(Y(value) - zero));
-                var rect = new Rect(groupLeft + s * (barWidth + 4), top, barWidth, height);
-                var brush = Brush(series[s].ColorKey);
-                if (series[s].Dashed)
-                {
-                    using (context.PushOpacity(0.35))
-                        context.DrawRectangle(brush, null, rect, 5, 5);
-                    context.DrawRectangle(null, new Pen(brush, 1.5, new DashStyle([3, 2], 0)), rect, 5, 5);
-                }
-                else
-                {
-                    context.DrawRectangle(brush, null, rect, 5, 5);
-                }
-            }
-
-            if (i % everyOther == 0)
-            {
-                var label = Text(labels[i], 11, Brush("TextSecondaryBrush"));
-                context.DrawText(label, new Point(plot.Left + i * groupWidth + groupWidth / 2 - label.Width / 2, plot.Bottom + 6));
+                var top = Math.Min(y(value), zero);
+                var height = Math.Max(1.5, Math.Abs(y(value) - zero));
+                DrawBar(context, new Rect(groupLeft + s * (barWidth + 4), top, barWidth, height), series[s], 5);
             }
         }
+    }
 
-        context.DrawLine(new Pen(Brush("AppBorderBrush"), 1), new Point(plot.Left, zero), new Point(plot.Right, zero));
-
-        if (hovered >= 0 && Hover is { } point)
+    private void DrawStacked(DrawingContext context, int count, IReadOnlyList<ChartSeries> series, double groupWidth, Rect plot, Func<double, double> y)
+    {
+        var barWidth = Math.Min(44, groupWidth * 0.55);
+        var separator = new Pen(Brush("SurfaceBrush"), 1.5);
+        for (var i = 0; i < count; i++)
         {
-            var lines = series
-                .Where(s => hovered < s.ValueTexts.Count)
-                .Select(s => ((IBrush?)Brush(s.ColorKey), $"{s.Name}{(s.Dashed ? " (prévision)" : string.Empty)} : {s.ValueTexts[hovered]}"))
-                .ToList();
-            DrawTooltip(context, point, labels[hovered], lines);
+            var left = plot.Left + i * groupWidth + (groupWidth - barWidth) / 2;
+            double bottom = 0;
+            var segments = new List<(Rect Rect, ChartSeries Series)>();
+            foreach (var s in series)
+            {
+                if (i >= s.Values.Count || s.Values[i] is not { } value || value <= 0)
+                    continue;
+                var top = bottom + value;
+                segments.Add((new Rect(left, y(top), barWidth, Math.Max(1, y(bottom) - y(top))), s));
+                bottom = top;
+            }
+
+            if (segments.Count == 0)
+                continue;
+            // Une seule forme arrondie pour la barre entière, découpée ensuite en segments colorés.
+            var whole = new Rect(left, y(bottom), barWidth, y(0) - y(bottom));
+            using (context.PushClip(new RoundedRect(whole, 6, 6, 2, 2)))
+            {
+                foreach (var (rect, s) in segments)
+                    DrawBar(context, rect, s, 0);
+                foreach (var (rect, _) in segments.Take(segments.Count - 1))
+                    context.DrawLine(separator, rect.TopLeft, rect.TopRight);
+            }
         }
+    }
+
+    private void DrawBar(DrawingContext context, Rect rect, ChartSeries series, double radius)
+    {
+        var brush = Brush(series.ColorKey);
+        if (series.Dashed)
+        {
+            using (context.PushOpacity(0.35))
+                context.DrawRectangle(brush, null, rect, radius, radius);
+            context.DrawRectangle(null, new Pen(brush, 1.5, new DashStyle([3, 2], 0)), rect, radius, radius);
+        }
+        else
+        {
+            context.DrawRectangle(brush, null, rect, radius, radius);
+        }
+    }
+
+    private void DrawOverlay(DrawingContext context, ChartSeries overlay, double groupWidth, Rect plot, Func<double, double> y)
+    {
+        var brush = Brush(overlay.ColorKey);
+        var pen = overlay.Dashed
+            ? new Pen(brush, 2, new DashStyle([4, 3], 0), PenLineCap.Round)
+            : new Pen(brush, 2.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        var points = new List<Point>();
+        for (var i = 0; i < overlay.Values.Count; i++)
+        {
+            if (overlay.Values[i] is not { } value)
+            {
+                DrawPolyline(context, pen, points);
+                points.Clear();
+                continue;
+            }
+
+            points.Add(new Point(plot.Left + i * groupWidth + groupWidth / 2, y(value)));
+        }
+
+        DrawPolyline(context, pen, points);
+        if (!overlay.Dashed)
+        {
+            for (var i = 0; i < overlay.Values.Count; i++)
+            {
+                if (overlay.Values[i] is { } value)
+                    context.DrawEllipse(Brush("SurfaceBrush"), new Pen(brush, 2), new Point(plot.Left + i * groupWidth + groupWidth / 2, y(value)), 4, 4);
+            }
+        }
+    }
+
+    private static void DrawPolyline(DrawingContext context, IPen pen, IReadOnlyList<Point> points)
+    {
+        if (points.Count == 1)
+            context.DrawLine(pen, points[0] - new Point(8, 0), points[0] + new Point(8, 0));
+        for (var i = 1; i < points.Count; i++)
+            context.DrawLine(pen, points[i - 1], points[i]);
     }
 }

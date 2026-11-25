@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Categories;
 using BudgetApp.Core.Envelopes;
+using BudgetApp.Core.Import;
 using BudgetApp.Core.Monetary;
 using BudgetApp.Core.Operations;
 using BudgetApp.Infrastructure.Accounts;
@@ -165,6 +166,62 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
     /// </summary>
     public Func<IReadOnlyList<Envelope>>? EnvelopeSource { get; set; }
 
+    /// <summary>Opérations pointées par compte (badge « Pointée ») ; donné par la composition, absent : aucun badge.</summary>
+    public Func<IReadOnlyDictionary<long, IReadOnlySet<long>>>? CheckSource { get; set; }
+
+    /// <summary>Import d'un relevé (demande de l'utilisateur du 2026-11-25) : choix du fichier, préparation de l'aperçu, ouverture de la fenêtre.</summary>
+    public Func<Task<string?>>? PickStatementFile { get; set; }
+
+    public Func<string, string, StatementImportViewModel>? ImportFactory { get; set; }
+
+    public Func<StatementImportViewModel, Task<bool>>? OpenImport { get; set; }
+
+    public bool CanImport => PickStatementFile is not null && ImportFactory is not null && OpenImport is not null;
+
+    private IReadOnlyDictionary<long, IReadOnlySet<long>> _checks = new Dictionary<long, IReadOnlySet<long>>();
+
+    [RelayCommand]
+    private async Task ImportStatementAsync()
+    {
+        if (PickStatementFile is null || ImportFactory is null || OpenImport is null)
+            return;
+        var path = await PickStatementFile();
+        if (path is null)
+            return;
+
+        string text;
+        try
+        {
+            var info = new FileInfo(path);
+            if (info.Length > StatementReader.MaxBytes)
+            {
+                await _showMessage("Fichier trop volumineux", "Ce fichier dépasse 10 Mo : ce n'est probablement pas un relevé bancaire. Rien n'a été importé.");
+                return;
+            }
+
+            text = StatementReader.Decode(await File.ReadAllBytesAsync(path));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            await _showMessage("Fichier illisible", "Le fichier n'a pas pu être lu. Rien n'a été importé.");
+            return;
+        }
+
+        StatementImportViewModel import;
+        try
+        {
+            import = ImportFactory(Path.GetFileName(path), text);
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            await _showMessage("Import impossible", "Les opérations existantes n'ont pas pu être lues pour repérer les doublons. Rien n'a été importé.");
+            return;
+        }
+
+        if (await OpenImport(import))
+            Refresh();
+    }
+
     private void OfferEnvelopes(OperationFormViewModel form)
     {
         if (EnvelopeSource is null)
@@ -191,6 +248,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
             accounts = _accounts.GetAccounts();
             categories = _categories.GetCategories();
             _splits = _operations.GetSplits();
+            _checks = CheckSource?.Invoke() ?? new Dictionary<long, IReadOnlySet<long>>();
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -391,7 +449,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
             .Take(_shown)
             .Select(match => new OperationRowViewModel(
                 match.Operation, _today, _accountNames, _categoryNames, _accountStates, EditAsync, DeleteAsync, match.Part, _splits.ContainsKey(match.Operation.Id),
-                _categoryById))
+                _categoryById) { IsChecked = IsChecked(match.Operation) })
             .ToList();
 
         var total = _all.Count;
@@ -405,6 +463,10 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
         CountText = BuildCountText(_matching.Count - parts, total)
             + (parts == 0 ? string.Empty : $" et {parts} sous-opération{(parts > 1 ? "s" : string.Empty)}");
     }
+
+    private bool IsChecked(Operation operation) =>
+        (operation.AccountId is { } source && _checks.TryGetValue(source, out var a) && a.Contains(operation.Id))
+        || (operation.DestinationAccountId is { } destination && _checks.TryGetValue(destination, out var b) && b.Contains(operation.Id));
 
     private static string BuildCountText(int matching, int total)
     {

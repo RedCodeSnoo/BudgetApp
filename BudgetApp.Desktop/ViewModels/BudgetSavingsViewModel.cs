@@ -42,6 +42,7 @@ public sealed record EvolutionItem(string PeriodText, string AmountText, double 
 public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
 {
     private const int EvolutionPeriods = 6;
+    private const int EvolutionGroups = 5;
 
     private readonly OperationRepository _operations;
     private readonly AccountRepository _accounts;
@@ -130,6 +131,16 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
 
     [ObservableProperty]
     public partial IReadOnlyList<ChartSeries> EvolutionSeries { get; set; } = [];
+
+    /// <summary>Courbes par-dessus les barres empilées : budget disponible total et moyenne des périodes affichées.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSeries> EvolutionOverlays { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> EvolutionTotals { get; set; } = [];
+
+    [ObservableProperty]
+    public partial string EvolutionSummary { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string Message { get; set; } = string.Empty;
@@ -268,10 +279,12 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
         var accountId = SelectedAccount?.Id;
         SpendingReportResult report;
         IReadOnlyList<(DatePeriod Period, Money Spent)> evolution;
+        CategoryEvolution byCategory;
         try
         {
             report = SpendingReport.Build(kind, period, _categoryList, _budgetList, _lines, categoryId, accountId);
             evolution = SpendingReport.Evolution(kind, period, _lines, EvolutionPeriods, categoryId, accountId);
+            byCategory = SpendingReport.EvolutionByCategory(kind, period, _budgetList, _lines, EvolutionPeriods, EvolutionGroups, categoryId, accountId);
         }
         catch (OverflowException)
         {
@@ -297,11 +310,50 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
             .Select(e => new EvolutionItem(ShortPeriod(kind, e.Period), MoneyFormatter.Format(e.Spent), max == 0 ? 0 : (double)((decimal)e.Spent.Cents * 100 / max)))
             .ToList();
         HasEvolution = Evolution.Count > 0;
-        EvolutionLabels = evolution.Select(e => ShortPeriod(kind, e.Period)).ToList();
-        EvolutionSeries =
-        [
-            new ChartSeries("Dépenses", "ExpenseBrush", evolution.Select(e => (double?)e.Spent.Cents / 100).ToList(), evolution.Select(e => MoneyFormatter.Format(e.Spent)).ToList()),
-        ];
+        BuildEvolutionChart(kind, byCategory);
+    }
+
+    // Barres empilées par catégorie (couleur et nom de chaque catégorie), courbe du budget disponible, moyenne en pointillés.
+    private void BuildEvolutionChart(ReportPeriodKind kind, CategoryEvolution evolution)
+    {
+        var categories = _categoryList.ToDictionary(c => c.Id);
+        EvolutionLabels = evolution.Periods.Select(p => ShortPeriod(kind, p)).ToList();
+        EvolutionSeries = evolution.Groups
+            .Select((g, rank) => new ChartSeries(
+                g.IsOthers ? $"Autres ({g.OthersCount} catégories)" : CategoryLooks.Name(g.CategoryId, categories),
+                g.IsOthers ? "gray" : CategoryLooks.ChartColor(g.CategoryId, categories, rank),
+                g.Amounts.Select(a => (double?)a.Cents / 100).ToList(),
+                g.Amounts.Select(MoneyFormatter.Format).ToList()))
+            .ToList();
+        EvolutionTotals = evolution.Totals.Select(MoneyFormatter.Format).ToList();
+
+        var overlays = new List<ChartSeries>();
+        if (evolution.Budgets.Any(b => b is not null))
+        {
+            overlays.Add(new ChartSeries("Budget disponible", "AccentBrush",
+                evolution.Budgets.Select(b => b is { } v ? (double?)v.Cents / 100 : null).ToList(),
+                evolution.Budgets.Select(b => b is { } v ? MoneyFormatter.Format(v) : "aucun budget").ToList()));
+        }
+
+        if (evolution.Periods.Count > 1)
+        {
+            overlays.Add(new ChartSeries($"Moyenne ({MoneyFormatter.Format(evolution.Average)})", "WarningBrush",
+                evolution.Periods.Select(_ => (double?)evolution.Average.Cents / 100).ToList(),
+                evolution.Periods.Select(_ => MoneyFormatter.Format(evolution.Average)).ToList(), Dashed: true));
+        }
+
+        EvolutionOverlays = overlays;
+        if (evolution.Totals.Count == 0)
+        {
+            EvolutionSummary = string.Empty;
+            return;
+        }
+
+        var last = evolution.Totals[^1];
+        var gap = last - evolution.Average;
+        EvolutionSummary = gap.Sign == 0
+            ? $"Période affichée : {MoneyFormatter.Format(last)}, exactement la moyenne des {evolution.Periods.Count} périodes."
+            : $"Période affichée : {MoneyFormatter.Format(last)}, soit {MoneyFormatter.Format(gap.Sign > 0 ? gap : -gap)} {(gap.Sign > 0 ? "de plus" : "de moins")} que la moyenne des {evolution.Periods.Count} périodes ({MoneyFormatter.Format(evolution.Average)}).";
     }
 
     private static SpendingRowItem ToRow(CategorySpendingLine line)

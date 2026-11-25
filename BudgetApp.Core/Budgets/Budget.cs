@@ -16,7 +16,7 @@ public enum BudgetPeriodKind
 public sealed record BudgetVersion(DateOnly EffectiveFrom, Money? Amount);
 
 /// <summary>Le budget d'une catégorie de dépense pour une périodicité, avec l'historique de ses montants (versions triées ou non).</summary>
-public sealed record Budget(long Id, long CategoryId, BudgetPeriodKind Kind, IReadOnlyList<BudgetVersion> Versions);
+public sealed record Budget(long Id, long CategoryId, BudgetPeriodKind Kind, IReadOnlyList<BudgetVersion> Versions, DateOnly? RolloverFrom = null);
 
 /// <summary>État d'une comparaison budget / dépenses (§12.3 : budget respecté, dépassement ; l'absence de budget n'a pas de comparaison).</summary>
 public enum BudgetState

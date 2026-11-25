@@ -34,6 +34,8 @@
                             <Run Text=" / " Foreground="{DynamicResource TextSecondaryBrush}" />
                             <Run Text="{Binding BudgetText}" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </TextBlock>
+                        <TextBlock HorizontalAlignment="Right" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" IsVisible="{Binding HasCarry}"
+                                   Text="{Binding CarryText}" />
                         <TextBlock HorizontalAlignment="Right" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" IsVisible="{Binding HasBudget}">
                             <Run Text="Reste " />
                             <Run Text="{Binding RemainingText}" />

@@ -53,6 +53,7 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
     private readonly TimeProvider _clock;
 
     private IReadOnlyList<Operation> _operationList = [];
+    private IReadOnlyDictionary<long, IReadOnlyList<SplitPart>> _splits = new Dictionary<long, IReadOnlyList<SplitPart>>();
     private IReadOnlyList<Account> _accountList = [];
     private IReadOnlyList<AccountType> _typeList = [];
     private IReadOnlyList<Category> _categoryList = [];
@@ -226,7 +227,8 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
             _typeList = _accounts.GetTypes();
             _categoryList = _categories.GetCategories();
             _budgetList = _budgets.GetBudgets();
-            _lines = SpendingLines.From(_operationList, Today(), _operations.GetSplits());
+            _splits = _operations.GetSplits();
+            _lines = SpendingLines.From(_operationList, Today(), _splits);
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -303,6 +305,7 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
         {
             BuildKpis(previous, today, accountId);
             BuildShares(accountId, today);
+            BuildFlow(accountId, today);
             var months = BuildMonths(kind, today, accountId);
             BuildBalances(months, today, accountId);
             BuildSavings(months, today);
@@ -345,6 +348,51 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
         var income = Statistics.IncomeBreakdown(_operationList, _period, today, accountId);
         (IncomeSlices, IncomeShares) = Donut(income);
         HasIncomeShares = IncomeShares.Count > 0;
+    }
+
+    /// <summary>Diagramme de flux de l'argent (demande de l'utilisateur du 2026-11-25) : d'où vient l'argent de la période et où il va.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSlice> FlowSources { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSlice> FlowUses { get; set; } = [];
+
+    [ObservableProperty]
+    public partial string FlowTotalText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasFlow { get; set; }
+
+    [ObservableProperty]
+    public partial string FlowNote { get; set; } = string.Empty;
+
+    private void BuildFlow(long? accountId, DateOnly today)
+    {
+        var savingsIds = SavingsOverview.SavingsAccountIds(_accountList, _typeList);
+        var flow = MoneyFlow.Build(_operationList, _splits, _period, today, savingsIds, accountId);
+        HasFlow = !flow.IsEmpty;
+        FlowTotalText = MoneyFormatter.Format(flow.Total);
+        FlowSources = flow.Sources.Select((n, rank) => FlowSlice(n, rank, flow.Total)).ToList();
+        FlowUses = flow.Uses.Select((n, rank) => FlowSlice(n, rank + 3, flow.Total)).ToList();
+        FlowNote = accountId is null
+            ? "Les virements entre vos comptes courants ne figurent pas ici ; les virements nets vers vos comptes d'épargne apparaissent comme « Épargne »."
+            : "Vue d'un seul compte : les virements ne figurent pas dans ce diagramme.";
+    }
+
+    private ChartSlice FlowSlice(FlowNode node, int rank, Money total)
+    {
+        var (label, color) = node.Kind switch
+        {
+            FlowNodeKind.Income => (CategoryLooks.Name(node.CategoryId, _categoryById), CategoryLooks.ChartColor(node.CategoryId, _categoryById, rank)),
+            FlowNodeKind.Expense => (CategoryLooks.Name(node.CategoryId, _categoryById), CategoryLooks.ChartColor(node.CategoryId, _categoryById, rank)),
+            FlowNodeKind.OtherExpenses => ($"Autres ({node.GroupedCount} catégories)", "gray"),
+            FlowNodeKind.SavingsWithdrawal => ("Retraits d'épargne", "yellow"),
+            FlowNodeKind.Shortfall => ("Pris sur vos soldes", "red"),
+            FlowNodeKind.Savings => ("Épargne (virements)", "green"),
+            _ => ("Non dépensé", "teal"),
+        };
+        var share = MoneyFlow.ShareTenths(node.Amount, total) is { } tenths ? PercentFormatter.FormatTenths(tenths) : null;
+        return new ChartSlice(label, node.Amount.Cents, color, MoneyFormatter.Format(node.Amount), share);
     }
 
     // Un anneau garde les six premières catégories et regroupe les autres ; la légende détaille toutes les catégories.

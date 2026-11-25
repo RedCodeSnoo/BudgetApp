@@ -113,25 +113,39 @@ public abstract class ChartBase : Control
         }
     }
 
-    /// <summary>Légende horizontale : pastille et nom de chaque série. Renvoie la hauteur occupée.</summary>
-    protected double DrawLegend(DrawingContext context, IReadOnlyList<ChartSeries> series, double top)
+    /// <summary>
+    /// Légende horizontale, sur plusieurs lignes si besoin : pastille (ou trait pour une série dessinée en courbe, listée dans
+    /// <paramref name="lineSeries"/>) et nom de chaque série. Renvoie la hauteur occupée.
+    /// </summary>
+    protected double DrawLegend(DrawingContext context, IReadOnlyList<ChartSeries> series, double top, IReadOnlyCollection<ChartSeries>? lineSeries = null)
     {
         var x = 0.0;
-        double height = 0;
+        var y = top;
+        double rowHeight = 0;
         foreach (var s in series)
         {
-            var text = Text(s.Dashed ? s.Name + " (prévision)" : s.Name, 12, Brush("TextSecondaryBrush"));
+            var isLine = lineSeries is not null && lineSeries.Contains(s);
+            var text = Text(s.Dashed && !isLine ? s.Name + " (prévision)" : s.Name, 12, Brush("TextSecondaryBrush"));
+            if (x > 0 && x + text.Width + 18 > Bounds.Width)
+            {
+                x = 0;
+                y += rowHeight + 6;
+            }
+
             var brush = Brush(s.ColorKey);
+            var middle = y + text.Height / 2;
             if (s.Dashed)
-                context.DrawLine(new Pen(brush, 2.5, new DashStyle([2, 2], 0)), new Point(x, top + text.Height / 2), new Point(x + 14, top + text.Height / 2));
+                context.DrawLine(new Pen(brush, 2.5, new DashStyle([2, 2], 0)), new Point(x, middle), new Point(x + 14, middle));
+            else if (isLine)
+                context.DrawLine(new Pen(brush, 2.5, lineCap: PenLineCap.Round), new Point(x, middle), new Point(x + 14, middle));
             else
-                context.DrawRectangle(brush, null, new Rect(x, top + text.Height / 2 - 5, 10, 10), 3, 3);
-            context.DrawText(text, new Point(x + 18, top));
+                context.DrawRectangle(brush, null, new Rect(x, middle - 5, 10, 10), 3, 3);
+            context.DrawText(text, new Point(x + 18, y));
             x += text.Width + 36;
-            height = Math.Max(height, text.Height);
+            rowHeight = Math.Max(rowHeight, text.Height);
         }
 
-        return height + 12;
+        return y - top + rowHeight + 12;
     }
 
     /// <summary>Graduations « rondes » (1, 2 ou 5 × 10ⁿ) qui encadrent les valeurs, zéro compris.</summary>

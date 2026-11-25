@@ -20,6 +20,7 @@ public partial class AccountRowViewModel : ViewModelBase
     private readonly Action<AccountRowViewModel> _toggleArchive;
     private readonly Action<AccountRowViewModel> _delete;
     private readonly Func<AccountRowViewModel, Task> _adjust;
+    private readonly Func<AccountRowViewModel, Task>? _reconcile;
 
     public AccountRowViewModel(
         Account account,
@@ -28,7 +29,8 @@ public partial class AccountRowViewModel : ViewModelBase
         Action<AccountRowViewModel> edit,
         Action<AccountRowViewModel> toggleArchive,
         Action<AccountRowViewModel> delete,
-        Func<AccountRowViewModel, Task> adjust)
+        Func<AccountRowViewModel, Task> adjust,
+        Func<AccountRowViewModel, Task>? reconcile = null)
     {
         Account = account;
         TypeName = typeName;
@@ -36,6 +38,7 @@ public partial class AccountRowViewModel : ViewModelBase
         _toggleArchive = toggleArchive;
         _delete = delete;
         _adjust = adjust;
+        _reconcile = reconcile;
         RealBalance = realBalance;
 
         if (realBalance is not { } balance)
@@ -73,6 +76,11 @@ public partial class AccountRowViewModel : ViewModelBase
     public bool CanAdjust => !IsArchived;
 
     public string AdjustLabel => "Ajuster le solde du compte " + Account.Name;
+
+    /// <summary>Pointage et rapprochement avec le relevé de la banque (compte actif seulement).</summary>
+    public bool CanReconcile => _reconcile is not null && !IsArchived;
+
+    public string ReconcileLabel => "Pointer et rapprocher le compte " + Account.Name;
 
     public string Name => Account.Name;
 
@@ -117,6 +125,9 @@ public partial class AccountRowViewModel : ViewModelBase
 
     [RelayCommand]
     private Task Adjust() => _adjust(this);
+
+    [RelayCommand]
+    private Task Reconcile() => _reconcile?.Invoke(this) ?? Task.CompletedTask;
 
     [RelayCommand]
     private void ToggleArchive() => _toggleArchive(this);

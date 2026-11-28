@@ -1,0 +1,101 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             x:Class="BudgetApp.Desktop.Views.DayDetailView"
+             x:DataType="vm:DayDetailViewModel"
+             Width="620">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.income">
+            <Setter Property="Foreground" Value="{DynamicResource IncomeBrush}" />
+        </Style>
+        <Style Selector="TextBlock.expense">
+            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.transfer">
+            <Setter Property="Foreground" Value="{DynamicResource AccountBlueBrush}" />
+        </Style>
+        <Style Selector="TextBlock.future">
+            <Setter Property="FontStyle" Value="Italic" />
+        </Style>
+    </UserControl.Styles>
+
+    <!-- Détail d'une journée, affiché au-dessus de l'application. Échap, la croix ou un clic à côté le ferment. -->
+    <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="26,22" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+            BoxShadow="0 20 60 0 #66000000" MaxHeight="760">
+        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="16">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2">
+                    <TextBlock Classes="secondary" Text="{Binding DayName}" />
+                    <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="Bold" />
+                    <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}">
+                        <Run Text="{Binding ScopeText}" />
+                        <Run Text=" · " />
+                        <Run Text="{Binding CountText}" />
+                    </TextBlock>
+                </StackPanel>
+                <Button Grid.Column="1" Classes="icon-action" VerticalAlignment="Top" Command="{Binding CloseCommand}" ToolTip.Tip="Fermer (Échap)"
+                        AutomationProperties.Name="Fermer le détail de la journée">
+                    <controls:Icon Kind="window-close" />
+                </Button>
+            </Grid>
+
+            <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                <Border Classes="card" Padding="12,10">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Revenus" />
+                        <TextBlock Classes="income" Classes.future="{Binding IsFuture}" Text="{Binding IncomeText}" FontWeight="Bold" FontSize="16" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Classes="card" Padding="12,10">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Dépenses" />
+                        <TextBlock Classes="expense" Classes.future="{Binding IsFuture}" Text="{Binding ExpenseText}" FontWeight="Bold" FontSize="16" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Classes="card" Padding="12,10">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Virements" />
+                        <TextBlock Classes="transfer" Classes.future="{Binding IsFuture}" Text="{Binding TransferText}" FontWeight="Bold" FontSize="16" TextWrapping="Wrap" />
+                        <TextBlock Classes="secondary" FontSize="11" Text="{Binding TransferNote}" IsVisible="{Binding HasTransferNote}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <ScrollViewer Grid.Row="2">
+                <StackPanel Spacing="2">
+                    <TextBlock Classes="secondary" Text="Aucune opération ce jour-là." IsVisible="{Binding !HasEntries}" Margin="0,8" />
+                    <ItemsControl ItemsSource="{Binding Entries}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DayDetailEntry">
+                                <Border Padding="0,8" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                        <controls:AccountAvatar ColorKey="{Binding ColorKey}" IconKind="{Binding IconKind}" Width="36" Height="36" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Description}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding KindText}" />
+                                                <Run Text=" · " />
+                                                <Run Text="{Binding DetailText}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="{Binding AmountText}" FontWeight="Bold" VerticalAlignment="Center"
+                                                   Classes.income="{Binding IsIncome}" Classes.expense="{Binding IsExpense}" Classes.transfer="{Binding IsTransfer}"
+                                                   Classes.future="{Binding IsUpcoming}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Border Grid.Row="3" Classes="hero" Padding="16,12">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="soft" Text="{Binding BalanceLabel}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Classes="kpi" Classes.future="{Binding IsFuture}" Text="{Binding BalanceText}" FontSize="22" />
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

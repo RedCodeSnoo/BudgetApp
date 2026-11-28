@@ -38,9 +38,6 @@ public partial class RecurringViewModel : ViewModelBase, IRefreshablePage
     private IReadOnlyList<Account> _accountList = [];
     private IReadOnlyList<Category> _categoryList = [];
     private IReadOnlyList<Series> _seriesList = [];
-    private IReadOnlyList<Operation> _operationList = [];
-    private IReadOnlyDictionary<long, long> _generated = new Dictionary<long, long>();
-    private DatePeriod _calendarMonth;
 
     public RecurringViewModel(
         SeriesRepository series,
@@ -60,7 +57,6 @@ public partial class RecurringViewModel : ViewModelBase, IRefreshablePage
         _openForm = openForm;
         _showMessage = showMessage;
         _confirm = confirm;
-        _calendarMonth = CalendarPeriods.MonthContaining(Today());
         Refresh();
     }
 
@@ -73,19 +69,6 @@ public partial class RecurringViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial bool CanCreate { get; set; }
 
-    /// <summary>Calendrier des prélèvements et échéances du mois affiché (demande de l'utilisateur du 2026-11-25).</summary>
-    [ObservableProperty]
-    public partial string CalendarTitle { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial IReadOnlyList<CalendarDayItem> CalendarDays { get; set; } = [];
-
-    [ObservableProperty]
-    public partial string CalendarTotalsText { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial bool IsCalendarCurrentMonth { get; set; }
-
     [ObservableProperty]
     public partial IReadOnlyList<SubscriptionItem> Subscriptions { get; set; } = [];
 
@@ -97,8 +80,6 @@ public partial class RecurringViewModel : ViewModelBase, IRefreshablePage
 
     [ObservableProperty]
     public partial string SubscriptionsPerYearText { get; set; } = string.Empty;
-
-    public IReadOnlyList<string> WeekDays { get; } = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."];
 
     [ObservableProperty]
     public partial string LoadError { get; set; } = string.Empty;
@@ -114,8 +95,6 @@ public partial class RecurringViewModel : ViewModelBase, IRefreshablePage
             _accountList = _accounts.GetAccounts();
             _categoryList = _categories.GetCategories();
             list = _series.GetSeries();
-            _operationList = _operations.GetOperations();
-            _generated = _series.GetGeneratedSeriesOf();
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -146,73 +125,12 @@ public partial class RecurringViewModel : ViewModelBase, IRefreshablePage
         try
         {
             BuildSubscriptions(today);
-            BuildCalendar();
         }
         catch (OverflowException)
         {
             LoadError = "Un total dépasse la capacité de calcul de l'application.";
             HasLoadError = true;
         }
-    }
-
-    [RelayCommand]
-    private void PreviousCalendarMonth()
-    {
-        _calendarMonth = CalendarPeriods.MonthContaining(_calendarMonth.Start.AddDays(-1));
-        SafeBuildCalendar();
-    }
-
-    [RelayCommand]
-    private void NextCalendarMonth()
-    {
-        _calendarMonth = CalendarPeriods.MonthContaining(_calendarMonth.End.AddDays(1));
-        SafeBuildCalendar();
-    }
-
-    [RelayCommand]
-    private void CurrentCalendarMonth()
-    {
-        _calendarMonth = CalendarPeriods.MonthContaining(Today());
-        SafeBuildCalendar();
-    }
-
-    private void SafeBuildCalendar()
-    {
-        try
-        {
-            BuildCalendar();
-        }
-        catch (OverflowException)
-        {
-            CalendarTotalsText = "Un total dépasse la capacité de calcul de l'application.";
-        }
-    }
-
-    private void BuildCalendar()
-    {
-        var today = Today();
-        var archived = _accountList.Where(a => a.State == AccountState.Archived).Select(a => a.Id).ToHashSet();
-        var categories = _categoryList.ToDictionary(c => c.Id);
-        var entries = BillsCalendar.Month(_calendarMonth, _seriesList, _operationList, _generated, today, archived);
-        var byDay = entries.GroupBy(e => e.Date).ToDictionary(g => g.Key, g => g.ToList());
-
-        CalendarTitle = FrenchDate.MonthYearTitle(_calendarMonth.Start);
-        IsCalendarCurrentMonth = _calendarMonth.Contains(today);
-        var first = CalendarPeriods.WeekContaining(_calendarMonth.Start).Start;
-        var last = CalendarPeriods.WeekContaining(_calendarMonth.End).End;
-        var days = new List<CalendarDayItem>();
-        for (var day = first; day <= last; day = day.AddDays(1))
-        {
-            var items = byDay.TryGetValue(day, out var list)
-                ? list.Select(e => CalendarEntryItem.From(e, e.Type == OperationType.Transfer ? new CategoryLook("blue", "arrows-exchange") : CategoryLooks.For(e.CategoryId, categories))).ToList()
-                : [];
-            days.Add(new CalendarDayItem(day.Day, _calendarMonth.Contains(day), day == today, items));
-        }
-
-        CalendarDays = days;
-        var totals = BillsCalendar.Totals(entries);
-        CalendarTotalsText = $"Sorties du mois : {MoneyFormatter.Format(totals.Expenses)} · Entrées : {MoneyFormatter.Format(totals.Income)}"
-            + (totals.TransferCount > 0 ? $" · {totals.TransferCount} virement(s) entre vos comptes (ni sortie ni entrée)" : string.Empty);
     }
 
     private void BuildSubscriptions(DateOnly today)

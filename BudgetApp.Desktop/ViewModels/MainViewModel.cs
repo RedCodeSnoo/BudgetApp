@@ -17,7 +17,8 @@ public sealed record MainPages(
     ViewModelBase? Budgets = null,
     ViewModelBase? BudgetSavings = null,
     ViewModelBase? Forecasts = null,
-    ViewModelBase? Statistics = null);
+    ViewModelBase? Statistics = null,
+    ViewModelBase? Calendar = null);
 
 public partial class MainViewModel : ViewModelBase
 {
@@ -66,6 +67,7 @@ public partial class MainViewModel : ViewModelBase
 
         Add("Opérations", "wallet", operations);
         Add("Opérations récurrentes", "repeat", pages.Recurring);
+        Add("Calendrier", "calendar", pages.Calendar);
         Add("Comptes", "bank", accounts);
         Add("Épargne", "piggy-bank", pages.Savings);
         Add("Budgets", "target", pages.Budgets);
@@ -91,6 +93,20 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsSidebarCollapsed { get; set; }
 
+    /// <summary>
+    /// Fenêtre affichée par-dessus toute l'application, fond flouté (détail d'une journée du calendrier). Un clic à côté ou Échap la ferme.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOverlay))]
+    public partial ViewModelBase? Overlay { get; set; }
+
+    public bool HasOverlay => Overlay is not null;
+
+    public void ShowOverlay(ViewModelBase content) => Overlay = content;
+
+    [RelayCommand]
+    private void CloseOverlay() => Overlay = null;
+
     [RelayCommand]
     private void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
 
@@ -110,6 +126,7 @@ public partial class MainViewModel : ViewModelBase
 
     private void Select(NavigationItemViewModel item)
     {
+        Overlay = null;
         _selectedItem.IsSelected = false;
         _selectedItem = item;
         item.IsSelected = true;

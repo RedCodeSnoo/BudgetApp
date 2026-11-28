@@ -148,7 +148,7 @@ public sealed class BankFeaturesViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Le_calendrier_et_les_abonnements_des_operations_recurrentes()
+    public void Les_abonnements_restent_sur_la_page_des_operations_recurrentes()
     {
         var account = _db.NewAccount("Courant", 100000);
         var series = new SeriesRepository(_db.Database);
@@ -157,21 +157,72 @@ public sealed class BankFeaturesViewModelTests : IDisposable
         series.Create(new SeriesInput(OperationType.Income, "Salaire", Money.FromCents(200000), account.Id, null, null, null, D(2026, 1, 28), null, Recurrence.Monthly), Today);
         var page = new RecurringViewModel(series, _db.Accounts, _db.Categories, _db.Operations, new FixedClock(Today), _ => Task.FromResult(false), _log.ShowMessage, _log.Confirm);
 
-        Assert.Equal("Novembre 2026", page.CalendarTitle);
-        Assert.Equal(42, page.CalendarDays.Count); // du lundi 26 octobre au dimanche 6 décembre
-        var third = page.CalendarDays.Single(d => d.InMonth && d.DayText == "3");
-        Assert.Equal(["Musique"], third.Entries.Select(e => e.Description));
-        Assert.False(third.Entries[0].IsUpcoming); // déjà générée
-        var twentyEighth = page.CalendarDays.Single(d => d.InMonth && d.DayText == "28");
-        Assert.True(twentyEighth.Entries.Single().IsUpcoming);
-        Assert.Equal("Sorties du mois : 10,99 € · Entrées : 2 000,00 €", Plain(page.CalendarTotalsText));
-
         Assert.Equal(["Assurance", "Musique"], page.Subscriptions.Select(s => s.Name));
         Assert.Equal(("30,99 €", "371,88 €"), (Plain(page.SubscriptionsPerMonthText), Plain(page.SubscriptionsPerYearText)));
+    }
 
-        page.NextCalendarMonthCommand.Execute(null);
-        Assert.Equal("Décembre 2026", page.CalendarTitle);
-        Assert.False(page.IsCalendarCurrentMonth);
+    [Fact]
+    public void Le_calendrier_montre_chaque_jour_par_compte_et_ouvre_le_detail_par_dessus_l_application()
+    {
+        var courant = _db.NewAccount("Courant", 100000);
+        var livret = _db.NewAccount("Livret", 0);
+        var series = new SeriesRepository(_db.Database);
+        series.Create(new SeriesInput(OperationType.Expense, "Musique", Money.FromCents(1099), courant.Id, null, null, null, D(2026, 1, 3), null, Recurrence.Monthly), Today);
+        series.Create(new SeriesInput(OperationType.Income, "Salaire", Money.FromCents(200000), courant.Id, null, null, null, D(2026, 1, 28), null, Recurrence.Monthly), Today);
+        _db.SaveTransfer(courant.Id, livret.Id, 20000, D(2026, 11, 3));
+        var page = new CalendarViewModel(_db.Accounts, _db.Operations, series, _db.Categories, new FixedClock(Today));
+        ViewModelBase? overlay = null;
+        var closed = 0;
+        page.ShowOverlay = vm => overlay = vm;
+        page.CloseOverlay = () => closed++;
+        page.Refresh();
+
+        Assert.Equal("Novembre 2026", page.MonthText);
+        Assert.Equal(42, page.Days.Count); // du lundi 26 octobre au dimanche 6 décembre
+        Assert.Equal(["Tous les comptes", "Courant", "Livret"], page.AccountChoices.Select(c => c.Label));
+
+        // Tous les comptes : le virement entre Courant et Livret ne change pas le total.
+        var third = page.Days.Single(d => d.InMonth && d.DayText == "3");
+        Assert.Equal(("-10,99 €", "200,00 €", "20 879,11 €"), (Plain(third.ExpenseText), Plain(third.TransferText), Plain(third.BalanceText)));
+        Assert.False(third.HasIncome);
+
+        page.SelectedAccount = page.AccountChoices.Single(c => c.Label == "Courant");
+        third = page.Days.Single(d => d.InMonth && d.DayText == "3");
+        Assert.Equal(("-200,00 €", "20 679,11 €"), (Plain(third.TransferText), Plain(third.BalanceText)));
+        var salaryDay = page.Days.Single(d => d.InMonth && d.DayText == "28");
+        Assert.True(salaryDay.IsFuture);
+        Assert.Equal(("+2 000,00 €", "22 679,11 €"), (Plain(salaryDay.IncomeText), Plain(salaryDay.BalanceText)));
+        Assert.Equal("Solde prévu le 30/11/2026", page.EndBalanceLabel);
+
+        third.OpenCommand.Execute(null);
+        var detail = Assert.IsType<DayDetailViewModel>(overlay);
+        Assert.Equal(("Mardi", "3 novembre 2026"), (detail.DayName, detail.Title));
+        Assert.Equal(["Virement", "Dépense"], detail.Entries.Select(e => e.KindText));
+        Assert.Equal(("-200,00 €", "Courant → Livret"), (Plain(detail.Entries[0].AmountText), detail.Entries[0].DetailText));
+        Assert.Equal("20 679,11 €", Plain(detail.BalanceText));
+        detail.CloseCommand.Execute(null);
+        Assert.Equal(1, closed);
+
+        page.NextMonthCommand.Execute(null);
+        Assert.Equal("Décembre 2026", page.MonthText);
+        Assert.False(page.IsCurrentMonth);
+        Assert.True(page.Days.Single(d => d.InMonth && d.DayText == "3").Day.Operations.Single().IsUpcomingOccurrence);
+    }
+
+    [Fact]
+    public void La_fenetre_par_dessus_l_application_se_ferme_par_la_commande_et_au_changement_de_page()
+    {
+        var main = new MainViewModel(new BudgetApp.Infrastructure.Settings.AppSettings(), () => { }, null, null, null);
+        var content = new DashboardViewModel();
+
+        main.ShowOverlay(content);
+        Assert.True(main.HasOverlay);
+        main.CloseOverlayCommand.Execute(null);
+        Assert.False(main.HasOverlay);
+
+        main.ShowOverlay(content);
+        main.Items[^1].SelectCommand.Execute(null);
+        Assert.Null(main.Overlay);
     }
 
     [Fact]

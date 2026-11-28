@@ -27,6 +27,13 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        // Un clic sur le fond flouté, à côté de la fenêtre de détail, la referme.
+        OverlayBackdrop.PointerPressed += (_, _) =>
+        {
+            if (DataContext is MainViewModel main)
+                main.CloseOverlayCommand.Execute(null);
+        };
         _commitNormalBoundsTimer.Tick += (_, _) => CommitNormalBounds();
         PositionChanged += (_, _) => QueueNormalBounds();
 

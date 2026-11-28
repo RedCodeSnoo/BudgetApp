@@ -1,0 +1,138 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             x:Class="BudgetApp.Desktop.Views.CalendarView"
+             x:DataType="vm:CalendarViewModel">
+    <UserControl.Styles>
+        <!-- Une case par jour : cliquable, survol marqué, aujourd'hui encadré, jours futurs en italique (solde prévu). -->
+        <Style Selector="Button.day">
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="Margin" Value="3" />
+            <Setter Property="MinHeight" Value="112" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.day:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NavHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Button.day.today">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+        </Style>
+        <Style Selector="TextBlock.income">
+            <Setter Property="Foreground" Value="{DynamicResource IncomeBrush}" />
+        </Style>
+        <Style Selector="TextBlock.expense">
+            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.transfer">
+            <Setter Property="Foreground" Value="{DynamicResource AccountBlueBrush}" />
+        </Style>
+        <Style Selector="TextBlock.future">
+            <Setter Property="FontStyle" Value="Italic" />
+        </Style>
+        <Style Selector="TextBlock.negative">
+            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel Spacing="20">
+        <controls:PageHeader Title="Calendrier" Subtitle="Vos dépenses, revenus et virements jour par jour, avec le solde en fin de journée" />
+
+        <Border Classes="card" IsVisible="{Binding HasLoadError}">
+            <controls:AlertBadge Level="Danger" Text="{Binding LoadError}" />
+        </Border>
+
+        <Border Classes="card">
+            <StackPanel Spacing="14">
+                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,280" ColumnSpacing="6">
+                    <Button Classes="icon-action" Command="{Binding PreviousMonthCommand}" ToolTip.Tip="Mois précédent" AutomationProperties.Name="Mois précédent">
+                        <controls:Icon Kind="chevron-left" />
+                    </Button>
+                    <TextBlock Grid.Column="1" Text="{Binding MonthText}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" MinWidth="170" TextAlignment="Center" />
+                    <Button Grid.Column="2" Classes="icon-action" Command="{Binding NextMonthCommand}" ToolTip.Tip="Mois suivant" AutomationProperties.Name="Mois suivant">
+                        <controls:Icon Kind="chevron-right" />
+                    </Button>
+                    <Button Grid.Column="3" Content="Aujourd'hui" Command="{Binding CurrentMonthCommand}" IsVisible="{Binding !IsCurrentMonth}" Margin="8,0,0,0" />
+                    <ComboBox Grid.Column="5" ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Compte affiché">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:FilterChoiceViewModel">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Revenus du mois" />
+                        <TextBlock Classes="income" Text="{Binding MonthIncomeText}" FontWeight="SemiBold" FontSize="16" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Dépenses du mois" />
+                        <TextBlock Classes="expense" Text="{Binding MonthExpenseText}" FontWeight="SemiBold" FontSize="16" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Virements du mois" />
+                        <TextBlock Classes="transfer" Text="{Binding MonthTransfersText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Spacing="2">
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding EndBalanceLabel}" />
+                        <TextBlock Text="{Binding EndBalanceText}" FontWeight="Bold" FontSize="16" />
+                    </StackPanel>
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding WeekDays}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Columns="7" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <TextBlock Text="{Binding}" Classes="secondary" FontWeight="SemiBold" FontSize="{DynamicResource FontSizeCaption}" Margin="10,0" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <ItemsControl ItemsSource="{Binding Days}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Columns="7" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CalendarCellItem">
+                            <Button Classes="day" Classes.today="{Binding IsToday}" Opacity="{Binding Opacity}" Command="{Binding OpenCommand}"
+                                    ToolTip.Tip="{Binding ToolTipText}" AutomationProperties.Name="{Binding DayText, StringFormat='Détail du jour {0}'}">
+                                <Grid RowDefinitions="Auto,*,Auto">
+                                    <TextBlock Text="{Binding DayText}" FontWeight="Bold" />
+                                    <StackPanel Grid.Row="1" Spacing="1" Margin="0,4,0,4">
+                                        <TextBlock Classes="income" Classes.future="{Binding IsFuture}" Text="{Binding IncomeText}" IsVisible="{Binding HasIncome}" FontSize="12" FontWeight="SemiBold" />
+                                        <TextBlock Classes="expense" Classes.future="{Binding IsFuture}" Text="{Binding ExpenseText}" IsVisible="{Binding HasExpense}" FontSize="12" FontWeight="SemiBold" />
+                                        <StackPanel Orientation="Horizontal" Spacing="3" IsVisible="{Binding HasTransfer}">
+                                            <controls:Icon Kind="arrows-exchange" Width="12" Height="12" Foreground="{DynamicResource AccountBlueBrush}" />
+                                            <TextBlock Classes="transfer" Classes.future="{Binding IsFuture}" Text="{Binding TransferText}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource AppBorderBrush}" Padding="0,4,0,0">
+                                        <TextBlock Text="{Binding BalanceText}" Classes.future="{Binding IsFuture}" Classes.negative="{Binding IsNegativeBalance}"
+                                                   FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" />
+                                    </Border>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                           Text="En bas de chaque case : le solde en fin de journée. Jusqu'à aujourd'hui c'est le solde réel ; après, en italique, un solde prévu qui compte vos opérations prévues et récurrentes. Cliquez sur un jour pour voir le détail de ses opérations." />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

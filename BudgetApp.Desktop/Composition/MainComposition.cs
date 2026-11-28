@@ -135,6 +135,8 @@ public static class MainComposition
         accounts.Refresh();
         savings.Refresh();
         home.EnvelopeSource = () => envelopeRepository.GetData().Envelopes;
+        // Calendrier jour par jour (demande de l'utilisateur du 2026-11-29) ; son détail s'ouvre par-dessus l'application.
+        var calendar = new CalendarViewModel(repository, operationRepository, seriesRepository, categoryRepository, clock);
         var pages = new MainPages(
             Dashboard: home,
             Recurring: recurring,
@@ -142,7 +144,8 @@ public static class MainComposition
             Budgets: budgets,
             BudgetSavings: new BudgetSavingsViewModel(operationRepository, repository, categoryRepository, budgetRepository, clock),
             Forecasts: new ForecastsViewModel(repository, operationRepository, categoryRepository, budgetRepository, seriesRepository, clock),
-            Statistics: new StatisticsViewModel(operationRepository, repository, categoryRepository, budgetRepository, clock));
+            Statistics: new StatisticsViewModel(operationRepository, repository, categoryRepository, budgetRepository, clock),
+            Calendar: calendar);
 
         MainViewModel? main = null;
         SettingsViewModel? settingsPage = null;
@@ -179,6 +182,8 @@ public static class MainComposition
             saveSettings();
         }, data);
         main = new MainViewModel(settings, saveSettings, accounts, categories, operations, pages, settingsPage);
+        calendar.ShowOverlay = main.ShowOverlay;
+        calendar.CloseOverlay = () => main.CloseOverlayCommand.Execute(null);
         return new MainComposed(main, seriesRepository, dialogs);
     }
 

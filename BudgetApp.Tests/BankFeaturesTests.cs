@@ -71,60 +71,6 @@ public class BankFeaturesTests
     }
 
     [Fact]
-    public void Une_operation_saisie_a_la_main_aujourd_hui_n_est_pas_une_echeance()
-    {
-        var ops = new[] { Op(1, OperationType.Expense, 100, Today), Op(2, OperationType.Expense, 100, Today.AddDays(1)) };
-
-        var entries = BillsCalendar.Month(CalendarPeriods.MonthContaining(Today), [], ops, new Dictionary<long, long>(), Today, new HashSet<long>());
-
-        Assert.Equal([Today.AddDays(1)], entries.Select(e => e.Date));
-    }
-
-    // ----- Calendrier des échéances -----
-
-    [Fact]
-    public void Le_calendrier_montre_les_echeances_generees_prevues_et_a_venir_sans_doublon()
-    {
-        var month = CalendarPeriods.MonthContaining(Today);
-        var series = new[] { S(1, OperationType.Expense, 1399, D(2026, 1, 5)), S(2, OperationType.Expense, 4000, D(2026, 1, 28)), S(3, OperationType.Expense, 500, D(2026, 1, 1), state: SeriesState.Suspended) };
-        var ops = new[]
-        {
-            Op(10, OperationType.Expense, 1399, D(2026, 11, 5), description: "Série 1"),
-            Op(11, OperationType.Expense, 2000, D(2026, 11, 10)),
-            Op(12, OperationType.Expense, 3000, D(2026, 11, 27), description: "Dentiste"),
-            Op(13, OperationType.Expense, 1399, D(2026, 10, 5)),
-            Op(14, OperationType.Adjustment, 100, D(2026, 11, 26)),
-        };
-        var generated = new Dictionary<long, long> { [10] = 1, [13] = 1 };
-
-        var entries = BillsCalendar.Month(month, series, ops, generated, Today, new HashSet<long>());
-
-        Assert.Equal(
-            [(D(2026, 11, 5), CalendarEntryKind.Generated, (long?)1), (D(2026, 11, 27), CalendarEntryKind.Planned, null), (D(2026, 11, 28), CalendarEntryKind.Upcoming, 2)],
-            entries.Select(e => (e.Date, e.Kind, e.SeriesId)));
-    }
-
-    [Fact]
-    public void Les_totaux_du_calendrier_separent_sorties_entrees_et_virements()
-    {
-        CalendarEntry E(OperationType type, long cents) => new(Today, "x", Money.FromCents(cents), type, null, 1, null, CalendarEntryKind.Upcoming);
-
-        var totals = BillsCalendar.Totals([E(OperationType.Expense, 1399), E(OperationType.Expense, 601), E(OperationType.Income, 200000), E(OperationType.Transfer, 50000)]);
-
-        Assert.Equal((2000L, 200000L, 1), (totals.Expenses.Cents, totals.Income.Cents, totals.TransferCount));
-    }
-
-    [Fact]
-    public void Un_mois_passe_ne_calcule_aucune_echeance_et_un_compte_archive_n_en_a_pas()
-    {
-        var series = new[] { S(1, OperationType.Expense, 1399, D(2026, 1, 5)), S(2, OperationType.Expense, 1000, D(2026, 1, 6), account: 9) };
-
-        Assert.Empty(BillsCalendar.Month(CalendarPeriods.MonthContaining(D(2026, 10, 1)), series, [], new Dictionary<long, long>(), Today, new HashSet<long>()));
-        var december = BillsCalendar.Month(CalendarPeriods.MonthContaining(D(2026, 12, 1)), series, [], new Dictionary<long, long>(), Today, new HashSet<long> { 9 });
-        Assert.Equal([D(2026, 12, 5)], december.Select(e => e.Date));
-    }
-
-    [Fact]
     public void Le_cout_des_abonnements_couvre_les_douze_prochains_mois()
     {
         var series = new[]

@@ -87,31 +87,6 @@
     </UserControl.Resources>
 
     <UserControl.Styles>
-        <Style Selector="Border.day">
-            <Setter Property="MinHeight" Value="104" />
-            <Setter Property="Margin" Value="2" />
-            <Setter Property="Padding" Value="6" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-        </Style>
-        <Style Selector="Border.day.today">
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="BorderThickness" Value="2" />
-        </Style>
-        <Style Selector="Border.entry">
-            <Setter Property="Padding" Value="4,2" />
-            <Setter Property="Margin" Value="0,0,0,2" />
-            <Setter Property="CornerRadius" Value="5" />
-            <Setter Property="Background" Value="{DynamicResource NavHoverBrush}" />
-        </Style>
-        <Style Selector="Border.entry.upcoming">
-            <Setter Property="Opacity" Value="0.72" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Background" Value="Transparent" />
-        </Style>
         <Style Selector="TextBlock.income">
             <Setter Property="Foreground" Value="{DynamicResource IncomeBrush}" />
         </Style>
@@ -179,69 +154,6 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-            </StackPanel>
-        </Border>
-
-        <!-- Calendrier des échéances du mois : occurrences passées, prévues et à venir. -->
-        <Border Classes="card">
-            <StackPanel Spacing="12">
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
-                    <StackPanel Spacing="2">
-                        <TextBlock Classes="section-title" Text="Calendrier des échéances" />
-                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding CalendarTotalsText}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <Button Grid.Column="1" Classes="icon-action" Command="{Binding PreviousCalendarMonthCommand}" ToolTip.Tip="Mois précédent" AutomationProperties.Name="Mois précédent">
-                        <controls:Icon Kind="chevron-left" />
-                    </Button>
-                    <TextBlock Grid.Column="2" Text="{Binding CalendarTitle}" FontWeight="SemiBold" VerticalAlignment="Center" MinWidth="130" TextAlignment="Center" />
-                    <Button Grid.Column="3" Classes="icon-action" Command="{Binding NextCalendarMonthCommand}" ToolTip.Tip="Mois suivant" AutomationProperties.Name="Mois suivant">
-                        <controls:Icon Kind="chevron-right" />
-                    </Button>
-                    <Button Grid.Column="4" Content="Mois en cours" Command="{Binding CurrentCalendarMonthCommand}" IsVisible="{Binding !IsCalendarCurrentMonth}" />
-                </Grid>
-                <ItemsControl ItemsSource="{Binding WeekDays}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><UniformGrid Columns="7" /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="x:String">
-                            <TextBlock Text="{Binding}" Classes="secondary" FontWeight="SemiBold" FontSize="{DynamicResource FontSizeCaption}" Margin="8,0" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <ItemsControl ItemsSource="{Binding CalendarDays}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><UniformGrid Columns="7" /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:CalendarDayItem">
-                            <Border Classes="day" Classes.today="{Binding IsToday}" Opacity="{Binding Opacity}" ToolTip.Tip="{Binding ToolTipText}">
-                                <StackPanel Spacing="3">
-                                    <TextBlock Text="{Binding DayText}" FontWeight="SemiBold" FontSize="{DynamicResource FontSizeCaption}" />
-                                    <ItemsControl ItemsSource="{Binding Entries}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:CalendarEntryItem">
-                                                <Border Classes="entry" Classes.upcoming="{Binding IsUpcoming}">
-                                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
-                                                        <Ellipse Width="7" Height="7" VerticalAlignment="Center"
-                                                                 Fill="{Binding ColorKey, Converter={x:Static controls:ColorKeyConverter.Instance}}" />
-                                                        <StackPanel Grid.Column="1">
-                                                            <TextBlock Text="{Binding Description}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Text="{Binding AmountText}" FontSize="11" FontWeight="SemiBold" Classes.income="{Binding IsIncome}" />
-                                                        </StackPanel>
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <TextBlock Text="{Binding MoreText}" IsVisible="{Binding HasMore}" Classes="secondary" FontSize="11" />
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
-                           Text="Les échéances passées sont les opérations déjà créées ; celles en clair sont prévues ou à venir (calculées d'après les opérations récurrentes actives). Survolez un jour pour voir toutes ses échéances." />
             </StackPanel>
         </Border>
 

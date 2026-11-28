@@ -5,6 +5,10 @@
          catégories vives. Les vues utilisent uniquement ces ressources (DynamicResource), jamais de couleur en dur. -->
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
+            <!-- Barre de défilement : poignée contrastée, plus foncée au survol et quand on la tient (demande du 2026-11-29). -->
+            <Color x:Key="ScrollBarThumbBackgroundColor">#B4B9D4</Color>
+            <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#8B91B8" />
+            <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#5B4BF5" />
             <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F4F5FB" />
             <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#F8F8FE" />
@@ -52,6 +56,9 @@
             </LinearGradientBrush>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
+            <Color x:Key="ScrollBarThumbBackgroundColor">#4C5579</Color>
+            <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#6F79A8" />
+            <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#8B7CFF" />
             <SolidColorBrush x:Key="AppBackgroundBrush" Color="#0A0F1F" />
             <SolidColorBrush x:Key="SurfaceBrush" Color="#121A30" />
             <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#18213B" />
@@ -99,6 +106,9 @@
             </LinearGradientBrush>
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
+
+    <!-- Barre de défilement plus large (le thème Fluent l'affiche à 12 pixels et l'amincit hors survol). -->
+    <x:Double x:Key="ScrollBarSize">14</x:Double>
 
     <!-- Logo de l'application : carré arrondi en dégradé, trois barres montantes et une pièce (vectoriel, toutes tailles). -->
     <DrawingImage x:Key="AppLogo">

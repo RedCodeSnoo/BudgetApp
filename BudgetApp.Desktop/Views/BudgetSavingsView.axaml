@@ -39,12 +39,63 @@
                 <TextBlock Grid.Column="2" Text="{Binding AmountText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
         </DataTemplate>
+        <!-- Une catégorie du classement sur douze mois : cliquer la choisit (ou revient à toutes les catégories). -->
+        <DataTemplate x:Key="CategorySavingsTemplate" x:DataType="vm:CategorySavingsItem">
+            <Button Classes="savings-row" Classes.selected="{Binding IsSelected}" Command="{Binding SelectCommand}"
+                    ToolTip.Tip="Voir l'évolution de cette catégorie" AutomationProperties.Name="{Binding Name, StringFormat='Choisir la catégorie {0}'}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" RowDefinitions="Auto,Auto">
+                    <controls:AccountAvatar Grid.RowSpan="2" ColorKey="{Binding ColorKey}" IconKind="{Binding IconKind}" Width="36" Height="36" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Spacing="1">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}">
+                            <Run Text="{Binding DetailText}" />
+                            <Run Text=" · " />
+                            <Run Text="{Binding RespectedText}" />
+                        </TextBlock>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding SavedText}" FontWeight="Bold" FontSize="16" HorizontalAlignment="Right"
+                                   Classes.positive="{Binding !IsOver}" Classes.negative="{Binding IsOver}" />
+                        <TextBlock Text="{Binding SavedCaption}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" HorizontalAlignment="Right" />
+                    </StackPanel>
+                    <ProgressBar Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Minimum="0" Maximum="100" Value="{Binding Progress}" Height="6" Margin="0,6,0,0"
+                                 Classes.ok="{Binding IsOk}" Classes.warn="{Binding IsWarn}" Classes.over="{Binding IsOver}" />
+                </Grid>
+            </Button>
+        </DataTemplate>
     </UserControl.Resources>
 
 
-    <StackPanel Spacing="24">
-        <controls:PageHeader Title="Économies budgétaires" Subtitle="Vos dépenses réelles par catégorie, comparées à vos budgets" />
+    <UserControl.Styles>
+        <Style Selector="TextBlock.negative">
+            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.positive">
+            <Setter Property="Foreground" Value="{DynamicResource IncomeBrush}" />
+        </Style>
+        <Style Selector="Button.savings-row">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Margin" Value="0,2" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.savings-row:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NavHoverBrush}" />
+        </Style>
+        <Style Selector="Button.savings-row.selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+        </Style>
+    </UserControl.Styles>
 
+    <StackPanel Spacing="24">
+        <controls:PageHeader Title="Économies budgétaires" Subtitle="Combien vous économisez par rapport à vos budgets, et comment évoluent vos dépenses" />
+
+        <!-- Filtres : période, catégorie, compte. -->
         <Border Classes="card">
             <StackPanel Spacing="12">
                 <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
@@ -75,7 +126,7 @@
                             ToolTip.Tip="Période précédente" AutomationProperties.Name="Période précédente">
                         <controls:Icon Kind="chevron-left" />
                     </Button>
-                    <TextBlock Grid.Column="1" Text="{Binding PeriodText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding PeriodText}" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" Margin="8,0" />
                     <Button Grid.Column="2" Content="Période en cours" Command="{Binding CurrentPeriodCommand}" IsVisible="{Binding IsNavigable}" />
                     <Button Grid.Column="3" Classes="icon-action" Command="{Binding NextPeriodCommand}" IsVisible="{Binding IsNavigable}"
                             ToolTip.Tip="Période suivante" AutomationProperties.Name="Période suivante">
@@ -84,14 +135,87 @@
                 </Grid>
 
                 <controls:AlertBadge Level="Warning" Text="{Binding Message}" IsVisible="{Binding HasMessage}" />
+            </StackPanel>
+        </Border>
 
+        <!-- Vos économies sur douze mois : chiffres clés, barres par mois (vert sous le budget, rouge au-dessus), cumul. -->
+        <Border Classes="card" IsVisible="{Binding HasHistory}">
+            <StackPanel Spacing="16">
+                <StackPanel Spacing="2">
+                    <TextBlock Classes="section-title" Text="Vos économies" />
+                    <TextBlock Text="{Binding HistorySummary}" TextWrapping="Wrap" FontSize="15" />
+                </StackPanel>
+                <Grid ColumnDefinitions="1.3*,*,*,*" ColumnSpacing="12">
+                    <Border Classes="hero">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="soft" Text="{Binding MonthSavedLabel}" TextWrapping="Wrap" />
+                            <TextBlock Classes="kpi" FontSize="28" Text="{Binding MonthSavedText}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Classes="card" Padding="16,14">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding TotalSavedLabel}" />
+                            <TextBlock Text="{Binding TotalSavedText}" FontWeight="Bold" FontSize="22" Classes.positive="{Binding !IsTotalSavedNegative}" Classes.negative="{Binding IsTotalSavedNegative}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Classes="card" Padding="16,14">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Mois dans le budget" />
+                            <TextBlock Text="{Binding RespectedMonthsText}" FontWeight="Bold" FontSize="22" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="3" Classes="card" Padding="16,14">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="En moyenne par mois" />
+                            <TextBlock Text="{Binding AverageSavedText}" FontWeight="Bold" FontSize="22" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+                <charts:BarChart Labels="{Binding SavingsLabels}" Series="{Binding SavingsSeries}" Stacked="True" Overlays="{Binding SavingsOverlays}"
+                                 TotalTexts="{Binding SavingsTotals}" Height="280" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                           Text="Chaque mois : vos budgets moins ce que les catégories budgétées ont réellement dépensé. Vert : vous êtes resté sous le budget ; rouge : vous l'avez dépassé. La courbe additionne les mois. Les catégories sans budget ne comptent pas, ni les reports de budget (un reste reporté serait sinon compté deux fois) : le détail du mois, plus bas, peut donc différer un peu." />
+            </StackPanel>
+        </Border>
+        <Border Classes="card" IsVisible="{Binding !HasHistory}">
+            <TextBlock Classes="secondary" Text="{Binding HistoryNote}" TextWrapping="Wrap" />
+        </Border>
+
+        <!-- Classement des catégories sur douze mois ; un clic suit une catégorie précise. -->
+        <Border Classes="card" IsVisible="{Binding HasHistory}">
+            <StackPanel Spacing="8">
+                <StackPanel Spacing="2">
+                    <TextBlock Classes="section-title" Text="Par catégorie, sur douze mois" />
+                    <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                               Text="De la catégorie qui vous fait le plus économiser à celle qui dépasse le plus. Cliquez sur une catégorie pour suivre son évolution ; cliquez à nouveau pour revenir à toutes." />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding CategorySavings}" ItemTemplate="{StaticResource CategorySavingsTemplate}" />
+            </StackPanel>
+        </Border>
+
+        <!-- Évolution des dépenses (toutes les catégories empilées, ou la catégorie choisie) avec budget et moyenne. -->
+        <Border Classes="card" IsVisible="{Binding HasEvolution}">
+            <StackPanel Spacing="8">
+                <TextBlock Classes="section-title" Text="{Binding EvolutionTitle}" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" Text="{Binding EvolutionSummary}" />
+                <charts:BarChart Labels="{Binding EvolutionLabels}" Series="{Binding EvolutionSeries}" Stacked="True"
+                                 Overlays="{Binding EvolutionOverlays}" TotalTexts="{Binding EvolutionTotals}" Height="320" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                           Text="Les six dernières périodes. Chaque barre empile les dépenses par catégorie ; la courbe montre le budget, les pointillés la moyenne. Survolez une barre pour lire chaque montant." />
+            </StackPanel>
+        </Border>
+
+        <!-- Détail de la période affichée, catégorie par catégorie. -->
+        <Border Classes="card">
+            <StackPanel Spacing="12">
+                <TextBlock Classes="section-title" Text="{Binding PeriodText, StringFormat='Détail : {0}'}" />
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
                     <StackPanel Spacing="2">
                         <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Dépenses réelles de la période" />
                         <TextBlock Text="{Binding TotalText}" FontWeight="SemiBold" FontSize="20" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="2" IsVisible="{Binding HasDifference}">
-                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Différence budgets − dépenses (catégories avec budget)" />
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Économie : budgets − dépenses (catégories avec budget)" />
                         <TextBlock Text="{Binding DifferenceText}" FontWeight="SemiBold" FontSize="20" />
                     </StackPanel>
                 </Grid>
@@ -102,21 +226,10 @@
                     <TextBlock Grid.Column="1" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Dépenses" HorizontalAlignment="Right" />
                     <TextBlock Grid.Column="2" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Moyenne des périodes précédentes" HorizontalAlignment="Right" TextWrapping="Wrap" />
                     <TextBlock Grid.Column="3" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Budget" HorizontalAlignment="Right" />
-                    <TextBlock Grid.Column="4" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Différence" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="4" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Économie" HorizontalAlignment="Right" />
                     <TextBlock Grid.Column="5" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="État" MinWidth="96" />
                 </Grid>
                 <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource RowTemplate}" />
-            </StackPanel>
-        </Border>
-
-        <Border Classes="card" IsVisible="{Binding HasEvolution}">
-            <StackPanel Spacing="8">
-                <TextBlock Classes="section-title" Text="Évolution des dépenses par catégorie (six dernières périodes)" />
-                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" Text="{Binding EvolutionSummary}" />
-                <charts:BarChart Labels="{Binding EvolutionLabels}" Series="{Binding EvolutionSeries}" Stacked="True"
-                                 Overlays="{Binding EvolutionOverlays}" TotalTexts="{Binding EvolutionTotals}" Height="320" />
-                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
-                           Text="Chaque barre empile les dépenses de la période par catégorie (les plus importantes, le reste dans « Autres »). La courbe montre le total des budgets disponibles (report compris) pour la semaine ou le mois ; les pointillés, la moyenne des périodes affichées. Survolez une barre pour lire chaque montant." />
             </StackPanel>
         </Border>
     </StackPanel>

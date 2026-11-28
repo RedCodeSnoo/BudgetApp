@@ -1,6 +1,14 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+    <!-- Barres de défilement toujours visibles et larges : plus de poignée qui s'amincit ou disparaît quand la souris s'éloigne. -->
+    <Style Selector="ScrollViewer">
+        <Setter Property="AllowAutoHide" Value="False" />
+    </Style>
+    <Style Selector="ScrollBar">
+        <Setter Property="AllowAutoHide" Value="False" />
+    </Style>
+
     <!-- Barre latérale : large par défaut, réduite à une colonne d'icônes avec la classe « collapsed ». -->
     <Style Selector="Border.sidebar">
         <Setter Property="Width" Value="248" />

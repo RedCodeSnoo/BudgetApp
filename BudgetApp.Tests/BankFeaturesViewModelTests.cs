@@ -278,6 +278,44 @@ public sealed class BankFeaturesViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Les_economies_budgetaires_montrent_les_economies_sur_douze_mois_et_suivent_une_categorie()
+    {
+        var account = _db.NewAccount("Courant", 100000);
+        var food = NewCategory("Courses", color: "green");
+        var fun = NewCategory("Loisirs", color: "red");
+        var budgets = new BudgetRepository(_db.Database);
+        budgets.SetBudget(food.Id, BudgetPeriodKind.Monthly, Money.FromCents(30000), D(2026, 1, 1));
+        budgets.SetBudget(fun.Id, BudgetPeriodKind.Monthly, Money.FromCents(10000), D(2026, 1, 1));
+        _db.SaveExpense(account.Id, 35000, food.Id, D(2026, 10, 2)); // octobre : −50,00 sur Courses
+        _db.SaveExpense(account.Id, 20000, food.Id, D(2026, 11, 2)); // novembre : +100,00 sur Courses
+        _db.SaveExpense(account.Id, 2000, fun.Id, D(2026, 11, 3)); // novembre : +80,00 sur Loisirs
+        var page = new BudgetSavingsViewModel(_db.Operations, _db.Accounts, _db.Categories, budgets, new FixedClock(Today));
+
+        Assert.True(page.HasHistory);
+        Assert.Equal(12, page.SavingsLabels.Count);
+        Assert.Equal(("+180,00 €", "Économisé en novembre 2026 (mois en cours)"), (Plain(page.MonthSavedText), page.MonthSavedLabel));
+        // Janvier à septembre : 400,00 € par mois sans dépense ; octobre +50,00 ; novembre +180,00.
+        Assert.Equal("+3 830,00 €", Plain(page.TotalSavedText));
+        Assert.Equal("11 sur 11", page.RespectedMonthsText);
+        Assert.Equal(-50.0 + 100, page.SavingsSeries[0].Values[^2]); // octobre : 400 − 350 = +50 d'économie
+        Assert.Equal(["Courses", "Loisirs"], page.CategorySavings.Select(c => c.Name)); // 3 300,00 − 550,00 puis 1 100,00 − 20,00
+        Assert.Equal(("+1 080,00 €", "11 mois sur 11 dans le budget"), (Plain(page.CategorySavings[1].SavedText), page.CategorySavings[1].RespectedText));
+
+        page.CategorySavings.Single(c => c.Name == "Courses").SelectCommand.Execute(null);
+
+        Assert.Equal(food.Id, page.SelectedCategory!.Id);
+        Assert.Equal("Évolution des dépenses : Courses", page.EvolutionTitle);
+        Assert.Equal("+100,00 €", Plain(page.MonthSavedText));
+        Assert.True(page.CategorySavings.Single(c => c.Name == "Courses").IsSelected);
+        page.CategorySavings.Single(c => c.Name == "Courses").SelectCommand.Execute(null);
+        Assert.Null(page.SelectedCategory!.Id);
+
+        page.SelectedAccount = page.AccountChoices.Single(c => c.Id == account.Id);
+        Assert.False(page.HasHistory);
+        Assert.Contains("Tous les comptes", page.HistoryNote);
+    }
+
+    [Fact]
     public void Les_statistiques_montrent_le_flux_de_l_argent()
     {
         var account = _db.NewAccount("Courant", 100000);

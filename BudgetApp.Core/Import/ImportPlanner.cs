@@ -26,6 +26,8 @@ public static class ImportPlanner
 {
     public const string DefaultDescription = "Opération importée";
 
+    private static readonly string[] ReferenceMarkers = [" REF :", " REF:", " REFERENCE :", " IDENT :", " NUM ", " ID EMETTEUR"];
+
     private static readonly HashSet<string> NoiseWords =
         ["cb", "carte", "prlv", "prelevement", "sepa", "vir", "virement", "paiement", "par", "achat", "facture", "retrait", "dab", "inst", "recu", "emis", "de", "du", "le", "la", "les", "x"];
 
@@ -112,6 +114,14 @@ public static class ImportPlanner
     public static string CleanDescription(string? description)
     {
         var text = string.Join(' ', (description ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        // Les références techniques des banques (« REF : CBSDD2026… », « IDENT : FR35ZZZ… ») ne disent rien à l'utilisateur.
+        foreach (var marker in ReferenceMarkers)
+        {
+            var index = text.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (index > 0)
+                text = text[..index].TrimEnd(' ', '-', ':', '/');
+        }
+
         if (text.Length == 0)
             return DefaultDescription;
         return text.Length <= OperationLimits.DescriptionMaxLength ? text : text[..OperationLimits.DescriptionMaxLength].TrimEnd();

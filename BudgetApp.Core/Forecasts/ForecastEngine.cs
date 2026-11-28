@@ -109,7 +109,19 @@ public static class ForecastEngine
                 events.Add(Estimate(month.End, type, accountId, categoryId, average));
         }
 
-        events.Sort((a, b) => a.Date.CompareTo(b.Date));
+        // 2 bis. Virements habituels entre comptes actifs (hors séries), estimés comme les revenus et les dépenses (correction du 2026-11-28 :
+        // un compte alimenté par virements, comme un porte-monnaie, ne voyait que ses dépenses projetées et baissait sans fin).
+        foreach (var estimate in TransferEstimates(input, today, currentMonth, activeIds))
+        {
+            if (estimate.Remaining.Sign > 0 && currentMonth.End > today)
+                events.Add(TransferEstimate(currentMonth.End, estimate.Source, estimate.Destination, estimate.Remaining));
+            foreach (var month in months.Skip(1))
+                events.Add(TransferEstimate(month.End, estimate.Source, estimate.Destination, estimate.Average));
+        }
+
+        // Ordre des mouvements : par date ; le même jour, l'argent qui arrive (revenus, virements) passe avant les dépenses, pour ne pas
+        // signaler un solde négatif qui n'existe qu'à cause de l'ordre d'écriture (tri stable : l'ordre d'origine départage le reste).
+        events = events.Select((e, i) => (e, i)).OrderBy(x => x.e.Date).ThenBy(x => x.e.Type == OperationType.Expense ? 1 : 0).ThenBy(x => x.i).Select(x => x.e).ToList();
 
         // 3. Soldes : solde réel actuel, puis mouvements prévus dans l'ordre des dates.
         var balances = active.ToDictionary(a => a.Id, a => (Int128)BalanceCalculator.RealBalance(a.InitialBalance, a.Id, input.Operations, today).Cents);
@@ -232,6 +244,46 @@ public static class ForecastEngine
 
         return list;
     }
+
+    /// <summary>
+    /// Moyenne mensuelle des virements effectifs (hors séries) de chaque couple de comptes actifs, sur les mois complets (six au plus) depuis le
+    /// premier virement de ce couple, et reste à prévoir pour le mois en cours (moyenne moins les virements déjà faits ce mois-ci).
+    /// </summary>
+    public static IReadOnlyList<(long Source, long Destination, Money Average, Money Remaining)> TransferEstimates(
+        ForecastInput input, DateOnly today, DatePeriod currentMonth, IReadOnlySet<long> activeIds)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var result = new List<(long, long, Money, Money)>();
+        var transfers = input.Operations
+            .Where(o => o.Type == OperationType.Transfer && o.Date <= today && !input.SeriesOperationIds.Contains(o.Id)
+                && o.AccountId is { } s && o.DestinationAccountId is { } d && activeIds.Contains(s) && activeIds.Contains(d))
+            .GroupBy(o => (Source: o.AccountId!.Value, Destination: o.DestinationAccountId!.Value))
+            .OrderBy(g => g.Key.Source).ThenBy(g => g.Key.Destination);
+        foreach (var pair in transfers)
+        {
+            var window = CompleteMonthsBefore(currentMonth, pair.Min(o => o.Date));
+            if (window.Count == 0)
+                continue;
+            Int128 sum = 0, done = 0;
+            foreach (var operation in pair)
+            {
+                if (window.Any(m => m.Contains(operation.Date)))
+                    sum += operation.Amount.Cents;
+                if (currentMonth.Contains(operation.Date))
+                    done += operation.Amount.Cents;
+            }
+
+            var average = RoundedDivision.Divide(sum, window.Count);
+            if (average <= 0)
+                continue;
+            result.Add((pair.Key.Source, pair.Key.Destination, ToMoney(average), ToMoney(average - done > 0 ? average - done : 0)));
+        }
+
+        return result;
+    }
+
+    private static ForecastEvent TransferEstimate(DateOnly date, long source, long destination, Money amount) =>
+        new(date, OperationType.Transfer, source, destination, null, amount, ForecastSource.Estimate, "Virements habituels (estimation)");
 
     private sealed record HistoryLine(DateOnly Date, long? AccountId, OperationType Type, long? CategoryId, Money Amount);
 

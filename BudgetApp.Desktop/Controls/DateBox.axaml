@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             x:Class="BudgetApp.Desktop.Controls.DateBox">
+    <!-- Champ de date : chiffres seulement (les « / » s'ajoutent tout seuls) ou choix dans le calendrier. -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+        <TextBox x:Name="Input" PlaceholderText="jj/mm/aaaa" MaxLength="10" />
+        <Button x:Name="CalendarButton" Grid.Column="1" Classes="icon-action" VerticalAlignment="Center"
+                ToolTip.Tip="Choisir dans le calendrier" AutomationProperties.Name="Ouvrir le calendrier">
+            <controls:Icon Kind="calendar" />
+            <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedRight">
+                    <Calendar x:Name="Picker" FirstDayOfWeek="Monday" SelectionMode="SingleDate" />
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+    </Grid>
+</UserControl>

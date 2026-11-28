@@ -293,7 +293,9 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
             return;
         }
 
-        Rows = report.Lines.Select(ToRow).ToList();
+        // Période personnalisée : la moyenne porte sur les périodes de même durée qui la précèdent.
+        var unit = kind == ReportPeriodKind.Custom ? $"{period.DayCount} jours" : string.Empty;
+        Rows = report.Lines.Select(line => ToRow(line, unit)).ToList();
         TotalText = MoneyFormatter.Format(report.TotalSpent);
         HasDifference = report.BudgetDifference is not null;
         DifferenceText = report.BudgetDifference is { } difference ? Signed(difference) : string.Empty;
@@ -356,16 +358,16 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
             : $"Période affichée : {MoneyFormatter.Format(last)}, soit {MoneyFormatter.Format(gap.Sign > 0 ? gap : -gap)} {(gap.Sign > 0 ? "de plus" : "de moins")} que la moyenne des {evolution.Periods.Count} périodes ({MoneyFormatter.Format(evolution.Average)}).";
     }
 
-    private static SpendingRowItem ToRow(CategorySpendingLine line)
+    private static SpendingRowItem ToRow(CategorySpendingLine line, string unit)
     {
         var look = CategoryLooks.For(line.Category);
-        return Row(line) with { ColorKey = look.ColorKey, IconKind = look.IconKind };
+        return Row(line, unit) with { ColorKey = look.ColorKey, IconKind = look.IconKind };
     }
 
-    private static SpendingRowItem Row(CategorySpendingLine line)
+    private static SpendingRowItem Row(CategorySpendingLine line, string unit)
     {
         var name = line.Category is null ? "Sans catégorie" : line.Category.State == CategoryState.Inactive ? line.Category.Name + " (inactive)" : line.Category.Name;
-        var average = line.Average is { } value ? $"{MoneyFormatter.Format(value)} (sur {line.AveragePeriods} période{(line.AveragePeriods > 1 ? "s" : string.Empty)})" : "—";
+        var average = line.Average is { } value ? $"{MoneyFormatter.Format(value)} {(unit.Length > 0 ? $"({line.AveragePeriods} × {unit})" : $"(sur {line.AveragePeriods} période{(line.AveragePeriods > 1 ? "s" : string.Empty)})")}" : "—";
         if (line.Comparison is { } comparison)
         {
             var exceeded = comparison.State == BudgetState.Exceeded;
@@ -380,7 +382,7 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
 
     private static string ShortPeriod(ReportPeriodKind kind, DatePeriod period) => kind switch
     {
-        ReportPeriodKind.Week => FrenchDate.Format(period.Start)[..5],
+        ReportPeriodKind.Week or ReportPeriodKind.Custom => FrenchDate.Format(period.Start)[..5],
         ReportPeriodKind.Year => period.Start.Year.ToString(System.Globalization.CultureInfo.InvariantCulture),
         _ => FrenchDate.ShortMonth(period.Start),
     };

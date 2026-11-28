@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        xmlns:controls="using:BudgetApp.Desktop.Controls"
         x:Class="BudgetApp.Desktop.Views.SeriesFormWindow"
         x:DataType="vm:SeriesFormViewModel"
         Title="{Binding Title}"
@@ -99,13 +100,13 @@
             <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
                 <StackPanel Spacing="6">
                     <TextBlock Text="Date de début (première occurrence)" FontWeight="SemiBold" />
-                    <TextBox Text="{Binding StartDateText}" PlaceholderText="jj/mm/aaaa" AutomationProperties.Name="Date de début" />
+                    <controls:DateBox Text="{Binding StartDateText}" Placeholder="jj/mm/aaaa" AutomationProperties.Name="Date de début" />
                     <TextBlock Text="{Binding StartDateError}" IsVisible="{Binding HasStartDateError}" TextWrapping="Wrap"
                                Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="6">
                     <TextBlock Text="Date de fin (facultative, incluse)" FontWeight="SemiBold" />
-                    <TextBox Text="{Binding EndDateText}" PlaceholderText="jj/mm/aaaa" AutomationProperties.Name="Date de fin" />
+                    <controls:DateBox Text="{Binding EndDateText}" Placeholder="jj/mm/aaaa" AutomationProperties.Name="Date de fin" />
                     <TextBlock Text="{Binding EndDateError}" IsVisible="{Binding HasEndDateError}" TextWrapping="Wrap"
                                Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
                 </StackPanel>

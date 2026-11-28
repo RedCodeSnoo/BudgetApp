@@ -1,6 +1,7 @@
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Budgets;
 using BudgetApp.Core.Categories;
+using BudgetApp.Core.Forecasts;
 using BudgetApp.Core.Monetary;
 using BudgetApp.Core.Operations;
 using BudgetApp.Core.Periods;
@@ -341,7 +342,82 @@ public class BankFeaturesTests
 
         var year = SpendingReport.EvolutionByCategory(ReportPeriodKind.Year, new DatePeriod(D(2026, 1, 1), D(2026, 12, 31)), [Monthly(30000, null)], lines, 2);
         Assert.All(year.Budgets, b => Assert.Null(b));
-        Assert.Empty(SpendingReport.EvolutionByCategory(ReportPeriodKind.Custom, CalendarPeriods.MonthContaining(Today), [], lines, 3).Periods);
+        var custom = SpendingReport.EvolutionByCategory(ReportPeriodKind.Custom, new DatePeriod(D(2026, 11, 1), D(2026, 11, 10)), [Monthly(30000, null)], lines, 3);
+        Assert.Equal([D(2026, 10, 12), D(2026, 10, 22), D(2026, 11, 1)], custom.Periods.Select(p => p.Start));
+        Assert.All(custom.Budgets, b => Assert.Null(b));
+    }
+
+    [Fact]
+    public void Une_periode_personnalisee_a_pour_moyenne_les_periodes_de_meme_duree_qui_la_precedent()
+    {
+        var lines = new[]
+        {
+            Spent(D(2026, 8, 15), 6000), // du 1er août au 30 septembre
+            Spent(D(2026, 7, 1), 3000), // du 1er juin au 31 juillet
+            Spent(D(2026, 5, 31), 99999), // du 1er avril au 31 mai : contient la plus ancienne dépense, donc compte
+            Spent(D(2026, 11, 2), 1000),
+        };
+        var report = SpendingReport.Build(ReportPeriodKind.Custom, new DatePeriod(D(2026, 10, 1), D(2026, 11, 30)), [Food], [], lines);
+
+        // Périodes de 61 jours : 01/08–30/09, 01/06–31/07, 01/04–31/05 (la dernière contient la ligne la plus ancienne).
+        Assert.Equal(3, report.Lines[0].AveragePeriods);
+        Assert.Equal(RoundedDivision.Divide(6000 + 3000 + 99999, 3), report.Lines[0].Average!.Value.Cents);
+    }
+
+    [Fact]
+    public void Les_periodes_personnalisees_se_suivent_sans_trou_ni_chevauchement()
+    {
+        var period = new DatePeriod(D(2028, 2, 20), D(2028, 3, 5)); // 15 jours, année bissextile
+
+        Assert.Equal(new DatePeriod(D(2028, 2, 5), D(2028, 2, 19)), ReportPeriods.Previous(ReportPeriodKind.Custom, period));
+        Assert.Equal(new DatePeriod(D(2028, 3, 6), D(2028, 3, 20)), ReportPeriods.Next(ReportPeriodKind.Custom, period));
+        Assert.Null(ReportPeriods.Previous(ReportPeriodKind.Custom, new DatePeriod(DateOnly.MinValue, DateOnly.MinValue.AddDays(2))));
+    }
+
+    // ----- Prévisions : virements habituels (correction du 2026-11-28) -----
+
+    private static ForecastResult Forecast(IReadOnlyList<Operation> operations, long? account, int months = 3, IReadOnlySet<long>? seriesOps = null) =>
+        ForecastEngine.Compute(new ForecastInput(
+            [A(1, 0), A(2, 0)], operations, new Dictionary<long, IReadOnlyList<SplitPart>>(), [], seriesOps ?? new HashSet<long>(), [Food], [], Today, months, account));
+
+    [Fact]
+    public void Un_porte_monnaie_alimente_par_virements_ne_baisse_plus_sans_fin()
+    {
+        var ops = new List<Operation>();
+        for (var m = 8; m <= 10; m++)
+        {
+            ops.Add(Op(m * 10, OperationType.Transfer, 10000, D(2026, m, 5), account: 1, destination: 2));
+            ops.Add(Op(m * 10 + 1, OperationType.Expense, 9000, D(2026, m, 10), account: 2, category: 10));
+        }
+
+        var wallet = Forecast(ops, account: 2);
+
+        Assert.Equal(3000, wallet.RealBalance.Cents);
+        Assert.All(wallet.Months, m => Assert.Equal((10000L, 9000L), (m.TransfersIn.Cents, m.EstimatedExpense.Cents)));
+        Assert.Equal(7000, wallet.ForecastBalance.Cents); // + 10,00 € par mois (novembre, décembre, janvier, février)
+        Assert.Empty(wallet.Alerts);
+        Assert.Contains(wallet.Events, e => e.Type == OperationType.Transfer && e.Source == ForecastSource.Estimate);
+
+        // Vue globale : le virement passe d'un compte à l'autre, le total ne change pas à cause de lui.
+        var all = Forecast(ops, account: null);
+        Assert.Equal((-27000L, -27000L - 4 * 9000L), (all.RealBalance.Cents, all.ForecastBalance.Cents));
+    }
+
+    [Fact]
+    public void Les_virements_deja_faits_ce_mois_ci_et_ceux_des_series_ne_sont_pas_estimes_deux_fois()
+    {
+        var ops = new List<Operation>
+        {
+            Op(1, OperationType.Transfer, 10000, D(2026, 10, 5), account: 1, destination: 2),
+            Op(2, OperationType.Transfer, 4000, D(2026, 11, 3), account: 1, destination: 2),
+            Op(3, OperationType.Transfer, 50000, D(2026, 10, 2), account: 1, destination: 2), // générée par une série : déjà prévue autrement
+        };
+
+        var estimates = ForecastEngine.TransferEstimates(
+            new ForecastInput([A(1), A(2)], ops, new Dictionary<long, IReadOnlyList<SplitPart>>(), [], new HashSet<long> { 3 }, [], [], Today, 3),
+            Today, CalendarPeriods.MonthContaining(Today), new HashSet<long> { 1, 2 });
+
+        Assert.Equal([(1L, 2L, 10000L, 6000L)], estimates.Select(e => (e.Source, e.Destination, e.Average.Cents, e.Remaining.Cents)));
     }
 
     // ----- Flux de l'argent -----

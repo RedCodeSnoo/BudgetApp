@@ -66,8 +66,8 @@
                 </Grid>
 
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsVisible="{Binding IsCustom}">
-                    <TextBox Text="{Binding FromText}" PlaceholderText="Du jj/mm/aaaa" AutomationProperties.Name="Date de début" />
-                    <TextBox Grid.Column="1" Text="{Binding ToText}" PlaceholderText="Au jj/mm/aaaa" AutomationProperties.Name="Date de fin" />
+                    <controls:DateBox Text="{Binding FromText}" Placeholder="Du jj/mm/aaaa" AutomationProperties.Name="Date de début" />
+                    <controls:DateBox Grid.Column="1" Text="{Binding ToText}" Placeholder="Au jj/mm/aaaa" AutomationProperties.Name="Date de fin" />
                 </Grid>
 
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">

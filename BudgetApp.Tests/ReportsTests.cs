@@ -145,7 +145,11 @@ public class ReportsTests
 
         Assert.Equal([D(2026, 9, 1), D(2026, 10, 1), D(2026, 11, 1)], evolution.Select(e => e.Period.Start));
         Assert.Equal([0L, 400L, 300L], evolution.Select(e => e.Spent.Cents));
-        Assert.Empty(SpendingReport.Evolution(ReportPeriodKind.Custom, November, [], 3));
+        // Période personnalisée : les périodes de même durée qui la précèdent (30 jours pour novembre).
+        var custom = SpendingReport.Evolution(ReportPeriodKind.Custom, November, [L(D(2026, 10, 2), 1, 400)], 3);
+        Assert.Equal([(D(2026, 9, 2), D(2026, 10, 1)), (D(2026, 10, 2), D(2026, 10, 31)), (D(2026, 11, 1), D(2026, 11, 30))],
+            custom.Select(e => (e.Period.Start, e.Period.End)));
+        Assert.Equal([0L, 400L, 0L], custom.Select(e => e.Spent.Cents));
     }
 
     [Fact]

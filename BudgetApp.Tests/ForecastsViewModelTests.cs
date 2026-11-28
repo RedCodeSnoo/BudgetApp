@@ -107,7 +107,8 @@ public sealed class ForecastsViewModelTests : IDisposable
         page.SelectedAccount = page.AccountChoices.Single(c => c.Id == account.Id);
 
         Assert.True(page.IsSingleAccount);
-        Assert.Equal("+0,00 € / −150,00 €", Plain(page.Months[0].TransfersText));
+        Assert.Equal(("-150,00 €", "envoyés 150,00 €"), (Plain(page.Months[0].TransfersText).Replace('\u2212', '-'), Plain(page.Months[0].TransfersDetail)));
+        Assert.Equal("D'ici le 31/05/2027, le solde du compte « Courant » passerait de 100,00 € à -950,00 € (-1 050,00 €).", Plain(page.SummaryText).Replace('\u2212', '-'));
         Assert.True(page.HasAlerts);
         Assert.Equal("Courant : solde prévisionnel négatif le 10/11/2026 (−50,00 €).", Plain(page.Alerts[0]));
         Assert.True(page.Months[0].IsNegativeBalance);
@@ -124,8 +125,8 @@ public sealed class ForecastsViewModelTests : IDisposable
 
         // Les seules dépenses sont des occurrences de la série : elles ne forment pas un historique à estimer.
         Assert.Contains("Historique insuffisant", page.HistoryText);
-        Assert.All(page.Months, m => Assert.Equal("+0,00 € / −0,00 €", Plain(m.EstimatedText)));
-        Assert.Equal("+0,00 € / −800,00 €", Plain(page.Months[1].KnownText));
+        Assert.All(page.Months, m => Assert.False(m.HasExpenseDetail || m.HasIncomeDetail));
+        Assert.Equal("−800,00 €", Plain(page.Months[1].ExpenseText));
     }
 
     [Fact]
@@ -158,6 +159,6 @@ public sealed class ForecastsViewModelTests : IDisposable
 
         Assert.Equal("1 000,00 €", Plain(page.RealBalanceText));
         Assert.Equal("700,00 €", Plain(page.ForecastBalanceText));
-        Assert.Equal("+0,00 € / −300,00 €", Plain(page.Months[1].KnownText));
+        Assert.Equal(("−300,00 €", "-300,00 €"), (Plain(page.Months[1].ExpenseText), Plain(page.Months[1].ChangeText).Replace('\u2212', '-')));
     }
 }

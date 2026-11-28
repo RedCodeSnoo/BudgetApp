@@ -85,6 +85,77 @@ public class StatementImportTests
     }
 
     [Fact]
+    public void Un_releve_au_format_de_la_banque_postale_est_reconnu()
+    {
+        // Copie anonymisée du format : lignes d'introduction, « Montant(EUROS) », Windows-1252, fins de ligne CRLF.
+        var text = """
+            Numéro Compte   ;0000000X000
+            Type         ;CCP
+            Compte tenu en  ;euros
+            Date            ;25/11/2026
+            Solde (EUROS)   ;1215,60
+
+            Date;Libellé;Montant(EUROS)
+            23/11/2026;"VIREMENT DE CAISSE MALADIE REFERENCE : 0189";722,07
+            13/11/2026;"PRELEVEMENT DE SUPERMARCHE REF : CBSDD2026 88PS2P";-90,00
+            """;
+        var bytes = Encoding.Latin1.GetBytes(text.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+
+        var analysis = CsvStatement.Analyze(StatementReader.Decode(bytes));
+        var read = CsvStatement.Read(analysis.Rows, analysis.HeaderIndex, analysis.SuggestedMap!);
+
+        Assert.Equal(new CsvColumnMap(0, 1, 2, null, null), analysis.SuggestedMap);
+        Assert.Empty(read.Errors);
+        Assert.Equal([72207L, -9000L], read.Lines.Select(l => l.Amount.Cents));
+        Assert.Equal(["VIREMENT DE CAISSE MALADIE", "PRELEVEMENT DE SUPERMARCHE"], read.Lines.Select(l => ImportPlanner.CleanDescription(l.Description)));
+    }
+
+    [Fact]
+    public void Un_releve_au_format_du_credit_agricole_est_reconnu()
+    {
+        // Copie anonymisée du format : « Date d'opération;Libellé;Débit euros;Crédit euros; », libellés sur plusieurs lignes entre guillemets,
+        // symbole euro en Windows-1252 (0x80) : le fichier n'est pas de l'UTF-8 valide.
+        var text = """
+
+            Téléchargement du 25/11/2026;
+
+            M. TITULAIRE
+            Compte de Dépôt carte n° 000;
+            Solde au 25/11/2026 4 174,38 EURO
+
+            Liste des opérations du compte entre le 25/10/2026 et le 25/11/2026;
+
+            Date d'opération;Libellé;Débit euros;Crédit euros;
+            24/11/2026;"Cotisation
+            Cotisation carte
+
+
+            ";3,00;;
+            02/11/2026;"Virement reçu
+            WEB AMI
+
+            ";;25,00;
+
+
+            """;
+        var bytes = Encoding.Latin1.GetBytes(text.Replace("\r\n", "\n").Replace("EURO", "\u0080"));
+
+        var analysis = CsvStatement.Analyze(StatementReader.Decode(bytes));
+        var read = CsvStatement.Read(analysis.Rows, analysis.HeaderIndex, analysis.SuggestedMap!);
+
+        Assert.Equal(new CsvColumnMap(0, 1, null, 2, 3), analysis.SuggestedMap);
+        Assert.Empty(read.Errors);
+        Assert.Equal([(D(2026, 11, 24), "Cotisation Cotisation carte", -300L), (D(2026, 11, 2), "Virement reçu WEB AMI", 2500L)],
+            read.Lines.Select(l => (l.Date, ImportPlanner.CleanDescription(l.Description), l.Amount.Cents)));
+    }
+
+    [Theory]
+    [InlineData("Date valeur;Date opération;Libellé;Montant", 1)]
+    [InlineData("Date de valeur;Intitulé;Somme", 0)]
+    public void La_date_d_operation_est_preferee_a_la_date_de_valeur(string header, int dateColumn) =>
+        Assert.Equal(dateColumn, CsvStatement.MapHeaders(CsvStatement.SplitFields(header, ';'))!.Date);
+
+    [Fact]
     public void Les_colonnes_debit_et_credit_donnent_le_signe()
     {
         const string csv = "Date,Description,Débit,Crédit\n01/11/2026,Loyer,650.00,\n02/11/2026,Remboursement,,20.00\n03/11/2026,Frais,-2.50,\n";

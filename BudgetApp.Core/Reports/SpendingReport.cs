@@ -60,7 +60,7 @@ public static class SpendingReport
         };
         var compare = budgetKind is not null && accountId is null;
         var historyStart = lines.Count == 0 ? (DateOnly?)null : lines.Min(line => line.Date);
-        var previous = kind != ReportPeriodKind.Custom && historyStart is { } start
+        var previous = historyStart is { } start
             ? ReportPeriods.PreviousPeriods(kind, period, AveragePeriods, start)
             : [];
 
@@ -109,8 +109,6 @@ public static class SpendingReport
         ReportPeriodKind kind, DatePeriod period, IReadOnlyList<SpendingLine> lines, int count, long? categoryId = null, long? accountId = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        if (kind == ReportPeriodKind.Custom)
-            return [];
         var periods = new List<DatePeriod> { period };
         periods.AddRange(ReportPeriods.PreviousPeriods(kind, period, count - 1, DateOnly.MinValue));
         periods.Reverse();

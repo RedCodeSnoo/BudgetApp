@@ -29,7 +29,7 @@
         <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="12">
             <StackPanel Spacing="6">
                 <TextBlock Text="Date du relevé" FontWeight="SemiBold" />
-                <TextBox Text="{Binding StatementDateText}" PlaceholderText="jj/mm/aaaa" AutomationProperties.Name="Date du relevé" />
+                <controls:DateBox Text="{Binding StatementDateText}" Placeholder="jj/mm/aaaa" AutomationProperties.Name="Date du relevé" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="6">
                 <TextBlock Text="Solde du relevé" FontWeight="SemiBold" />

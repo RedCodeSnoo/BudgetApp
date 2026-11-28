@@ -147,11 +147,11 @@
 
                     <StackPanel Grid.Row="1" Spacing="6">
                         <TextBlock Text="Du" FontWeight="SemiBold" />
-                        <TextBox Text="{Binding FromText}" PlaceholderText="jj/mm/aaaa" AutomationProperties.Name="Date de début" />
+                        <controls:DateBox Text="{Binding FromText}" Placeholder="jj/mm/aaaa" AutomationProperties.Name="Date de début" />
                     </StackPanel>
                     <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
                         <TextBlock Text="Au" FontWeight="SemiBold" />
-                        <TextBox Text="{Binding ToText}" PlaceholderText="jj/mm/aaaa" AutomationProperties.Name="Date de fin" />
+                        <controls:DateBox Text="{Binding ToText}" Placeholder="jj/mm/aaaa" AutomationProperties.Name="Date de fin" />
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" Grid.Column="2" Spacing="6">

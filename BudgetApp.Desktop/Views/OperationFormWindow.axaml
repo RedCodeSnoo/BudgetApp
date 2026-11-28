@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        xmlns:controls="using:BudgetApp.Desktop.Controls"
         x:Class="BudgetApp.Desktop.Views.OperationFormWindow"
         x:DataType="vm:OperationFormViewModel"
         Title="{Binding Title}"
@@ -57,7 +58,7 @@
             <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
                 <StackPanel Spacing="6">
                     <TextBlock Text="Date" FontWeight="SemiBold" />
-                    <TextBox Text="{Binding DateText}" PlaceholderText="jj/mm/aaaa" AutomationProperties.Name="Date de l'opération" />
+                    <controls:DateBox Text="{Binding DateText}" Placeholder="jj/mm/aaaa" AutomationProperties.Name="Date de l'opération" />
                     <TextBlock Text="{Binding DateError}" IsVisible="{Binding HasDateError}" TextWrapping="Wrap"
                                Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
                 </StackPanel>

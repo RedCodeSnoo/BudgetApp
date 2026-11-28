@@ -51,7 +51,11 @@ public sealed record ForecastMonth(
     Money TransfersOut,
     Money CashFlow,
     Money EndBalance,
-    bool IsPartial);
+    bool IsPartial)
+{
+    /// <summary>Variation du solde sur le mois : revenus − dépenses (cash flow) + virements reçus − virements envoyés.</summary>
+    public Money BalanceChange => CashFlow + TransfersIn - TransfersOut;
+}
 
 /// <summary>Avertissement : solde prévisionnel d'un compte négatif ou sous sa limite de découvert, à la première date concernée (§13.6).</summary>
 public sealed record ForecastAlert(long AccountId, DateOnly Date, Money Balance, bool OverdraftExceeded);
@@ -95,5 +99,19 @@ public sealed record ForecastResult(
     IReadOnlyList<ForecastEvent> Events)
 {
     /// <summary>Aucune série, aucune opération planifiée et aucun historique : la page affiche un état vide, sans fausses données.</summary>
+    /// <summary>Total des virements reçus par le périmètre (depuis un compte hors périmètre) sur l'horizon.</summary>
+    public Money TotalTransfersIn => Total(m => m.TransfersIn);
+
+    /// <summary>Total des virements envoyés hors du périmètre sur l'horizon.</summary>
+    public Money TotalTransfersOut => Total(m => m.TransfersOut);
+
+    private Money Total(Func<ForecastMonth, Money> select)
+    {
+        var total = Money.Zero;
+        foreach (var month in Months)
+            total += select(month);
+        return total;
+    }
+
     public bool IsEmpty => Events.Count == 0 && HistoryMonths == 0;
 }

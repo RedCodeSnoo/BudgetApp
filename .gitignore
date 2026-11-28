@@ -490,3 +490,6 @@ $RECYCLE.BIN/
 *.db-wal
 *.db-shm
 *.db-journal
+
+# Relevés bancaires réels de l'utilisateur pour les essais d'import : jamais versionnés
+example_csv/

@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+        xmlns:controls="using:BudgetApp.Desktop.Controls"
         x:Class="BudgetApp.Desktop.Views.SavingsGoalFormWindow"
         x:DataType="vm:SavingsGoalFormViewModel"
         Title="{Binding Title}"
@@ -46,7 +47,7 @@
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="6">
                 <TextBlock Text="Date cible (facultative)" FontWeight="SemiBold" />
-                <TextBox Text="{Binding TargetDateText}" PlaceholderText="jj/mm/aaaa" AutomationProperties.Name="Date cible" />
+                <controls:DateBox Text="{Binding TargetDateText}" Placeholder="jj/mm/aaaa" AutomationProperties.Name="Date cible" />
                 <TextBlock Text="{Binding TargetDateError}" IsVisible="{Binding HasTargetDateError}" TextWrapping="Wrap"
                            Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
             </StackPanel>

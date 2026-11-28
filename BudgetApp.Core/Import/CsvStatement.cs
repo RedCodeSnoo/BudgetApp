@@ -27,11 +27,11 @@ public static class CsvStatement
 {
     private static readonly char[] Separators = [';', ',', '\t', '|'];
 
-    private static readonly string[] DateNames = ["date operation", "date de l'operation", "date op", "date comptable", "date", "date valeur", "date de valeur"];
-    private static readonly string[] DescriptionNames = ["libelle", "libelle operation", "libelle simplifie", "description", "intitule", "label", "detail", "operation", "nature", "motif"];
-    private static readonly string[] AmountNames = ["montant", "montant eur", "montant (eur)", "montant en euros", "amount", "valeur", "somme"];
-    private static readonly string[] DebitNames = ["debit", "debit eur", "debit (eur)", "debits", "sortie", "depense"];
-    private static readonly string[] CreditNames = ["credit", "credit eur", "credit (eur)", "credits", "entree", "recette"];
+    // Mots reconnus dans les noms de colonnes (minuscules, sans accents) : « Date d'opération », « Montant(EUROS) », « Débit euros »…
+    private static readonly string[] DescriptionWords = ["libelle", "libelles", "description", "intitule", "label", "detail", "details", "motif", "nature", "operation", "operations", "beneficiaire", "memo", "commentaire"];
+    private static readonly string[] AmountWords = ["montant", "amount", "somme"];
+    private static readonly string[] DebitWords = ["debit", "debits", "sortie", "sorties", "depense", "depenses"];
+    private static readonly string[] CreditWords = ["credit", "credits", "entree", "entrees", "recette", "recettes"];
 
     public static CsvAnalysis Analyze(string text)
     {
@@ -54,12 +54,13 @@ public static class CsvStatement
     public static CsvColumnMap? MapHeaders(IReadOnlyList<string> headers)
     {
         ArgumentNullException.ThrowIfNull(headers);
-        var normalized = headers.Select(Normalize).ToList();
-        var date = Find(normalized, DateNames);
-        var description = Find(normalized, DescriptionNames, exclude: date);
-        var amount = Find(normalized, AmountNames);
-        var debit = Find(normalized, DebitNames);
-        var credit = Find(normalized, CreditNames);
+        var words = headers.Select(Words).ToList();
+        // Date : « Date d'opération » ou « Date comptable » plutôt que « Date de valeur ».
+        var date = Best(words, w => !w.Contains("date") ? 0 : w.Contains("valeur") ? 1 : w.Contains("operation") || w.Contains("op") || w.Contains("comptable") ? 3 : 2);
+        var description = Best(words, w => w.Contains("date") ? 0 : w.Contains("libelle") || w.Contains("libelles") ? 3 : w.Overlaps(DescriptionWords) ? 2 : 0, exclude: date);
+        var amount = Best(words, w => w.Overlaps(AmountWords) && !w.Contains("date") ? 2 : 0);
+        var debit = Best(words, w => w.Overlaps(DebitWords) ? 2 : 0);
+        var credit = Best(words, w => w.Overlaps(CreditWords) ? 2 : 0);
         if (date < 0 || description < 0)
             return null;
         if (amount < 0 && debit < 0 && credit < 0)
@@ -149,20 +150,26 @@ public static class CsvStatement
 
     private static string Cell(IReadOnlyList<string> row, int index) => index >= 0 && index < row.Count ? row[index] : string.Empty;
 
-    private static int Find(IReadOnlyList<string> headers, string[] names, int exclude = -1)
+    // La colonne au meilleur score (strictement positif) ; à égalité, la première.
+    private static int Best(IReadOnlyList<HashSet<string>> columns, Func<HashSet<string>, int> score, int exclude = -1)
     {
-        // Le premier nom de la liste est le préféré : « Date opération » passe avant « Date valeur ».
-        foreach (var name in names)
+        var best = -1;
+        var bestScore = 0;
+        for (var i = 0; i < columns.Count; i++)
         {
-            for (var i = 0; i < headers.Count; i++)
+            var value = i == exclude ? 0 : score(columns[i]);
+            if (value > bestScore)
             {
-                if (i != exclude && headers[i] == name)
-                    return i;
+                best = i;
+                bestScore = value;
             }
         }
 
-        return -1;
+        return best;
     }
+
+    private static HashSet<string> Words(string header) =>
+        new string(Normalize(header).Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
 
     /// <summary>Minuscules, sans accents, espaces simples : « Libellé  Opération » devient « libelle operation ».</summary>
     public static string Normalize(string text)

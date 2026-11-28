@@ -24,10 +24,20 @@ namespace BudgetApp.Desktop.ViewModels;
 /// <summary>Un horizon proposé : 6 mois, 12 mois ou personnalisé (<see cref="Months"/> <c>null</c>).</summary>
 public sealed record HorizonChoice(string Label, int? Months);
 
-/// <summary>Un mois de la prévision, tout écrit ; la barre du solde de fin de mois va de 0 à 100.</summary>
+/// <summary>
+/// Un mois de la prévision, tout écrit : revenus et dépenses (avec la part estimée), virements nets (reçus − envoyés), variation du solde et
+/// solde de fin de mois ; la barre du solde va de 0 à 100.
+/// </summary>
 public sealed record ForecastMonthItem(
-    string MonthText, string KnownText, string EstimatedText, string TransfersText, string CashFlowText, string BalanceText, double BalanceBar,
-    bool IsNegativeBalance, bool IsNegativeCashFlow);
+    string MonthText, string IncomeText, string IncomeDetail, string ExpenseText, string ExpenseDetail, string TransfersText, string TransfersDetail,
+    string ChangeText, string BalanceText, double BalanceBar, bool IsNegativeBalance, bool IsNegativeChange)
+{
+    public bool HasIncomeDetail => IncomeDetail.Length > 0;
+
+    public bool HasExpenseDetail => ExpenseDetail.Length > 0;
+
+    public bool HasTransfersDetail => TransfersDetail.Length > 0;
+}
 
 /// <summary>Une série à venir : description, compte(s), prochaine date, nombre d'occurrences et total sur l'horizon.</summary>
 public sealed record RecurringItem(string Description, string Detail, string NextText, string TotalText);
@@ -109,6 +119,25 @@ public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
 
     [ObservableProperty]
     public partial string CashFlowText { get; set; } = string.Empty;
+
+    /// <summary>Phrase de synthèse en tête de page : solde actuel, solde prévu, variation.</summary>
+    [ObservableProperty]
+    public partial string SummaryText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string TransfersText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string TransfersDetail { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ChangeText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsChangeNegative { get; set; }
+
+    [ObservableProperty]
+    public partial string FullMonthsText { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial bool IsCashFlowNegative { get; set; }
@@ -281,11 +310,21 @@ public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
         ForecastBalanceText = MoneyFormatter.Format(result.ForecastBalance);
         IncomeText = MoneyFormatter.Format(result.TotalIncome);
         ExpenseText = MoneyFormatter.Format(result.TotalExpense);
+        var transfersNet = result.TotalTransfersIn - result.TotalTransfersOut;
+        var change = result.ForecastBalance - result.RealBalance;
+        TransfersText = Signed(transfersNet);
+        TransfersDetail = TransfersDetailOf(result.TotalTransfersIn, result.TotalTransfersOut);
+        ChangeText = Signed(change);
+        IsChangeNegative = change.Sign < 0;
+        var scopeName = SelectedAccount?.Id is { } scopeId ? $"du compte « {AccountName(scopeId)} »" : "de vos comptes actifs";
+        SummaryText = change.Sign == 0
+            ? $"D'ici le {FrenchDate.Format(result.Horizon.End)}, le solde {scopeName} resterait à {MoneyFormatter.Format(result.RealBalance)}."
+            : $"D'ici le {FrenchDate.Format(result.Horizon.End)}, le solde {scopeName} passerait de {MoneyFormatter.Format(result.RealBalance)} à {MoneyFormatter.Format(result.ForecastBalance)} ({Signed(change)}).";
         CashFlowText = Signed(result.CashFlow);
         IsCashFlowNegative = result.CashFlow.Sign < 0;
         HistoryText = result.HistoryMonths == 0
-            ? "Historique insuffisant : aucun mois complet n'est encore écoulé. Seules les opérations planifiées et récurrentes sont prévues."
-            : $"Estimations fondées sur {result.HistoryMonths} mois complet{(result.HistoryMonths > 1 ? "s" : string.Empty)} d'historique (six au plus), hors opérations récurrentes.";
+            ? "Historique insuffisant : aucun mois complet n'est encore écoulé. Seules les opérations prévues et récurrentes sont comptées (étapes 1 et 2)."
+            : $"Vos habitudes sont calculées sur les {result.HistoryMonths} dernier{(result.HistoryMonths > 1 ? "s" : string.Empty)} mois complet{(result.HistoryMonths > 1 ? "s" : string.Empty)} (six au plus), sans compter les opérations récurrentes, déjà prévues à l'étape 2.";
 
         Alerts = result.Alerts
             .Select(a => (a.OverdraftExceeded
@@ -298,14 +337,17 @@ public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
         var maxBalance = result.Months.Select(m => Math.Abs((decimal)m.EndBalance.Cents)).DefaultIfEmpty(0).Max();
         Months = result.Months.Select(m => new ForecastMonthItem(
             m.IsPartial ? FrenchDate.MonthYearTitle(m.Month.Start) + " (reste du mois)" : FrenchDate.MonthYearTitle(m.Month.Start),
-            $"+{MoneyFormatter.Format(m.KnownIncome)} / −{MoneyFormatter.Format(m.KnownExpense)}",
-            $"+{MoneyFormatter.Format(m.EstimatedIncome)} / −{MoneyFormatter.Format(m.EstimatedExpense)}",
-            $"+{MoneyFormatter.Format(m.TransfersIn)} / −{MoneyFormatter.Format(m.TransfersOut)}",
-            Signed(m.CashFlow),
+            "+" + MoneyFormatter.Format(m.KnownIncome + m.EstimatedIncome),
+            m.EstimatedIncome.Sign == 0 ? string.Empty : $"dont estimé {MoneyFormatter.Format(m.EstimatedIncome)}",
+            "\u2212" + MoneyFormatter.Format(m.KnownExpense + m.EstimatedExpense),
+            m.EstimatedExpense.Sign == 0 ? string.Empty : $"dont estimé {MoneyFormatter.Format(m.EstimatedExpense)}",
+            Signed(m.TransfersIn - m.TransfersOut),
+            TransfersDetailOf(m.TransfersIn, m.TransfersOut),
+            Signed(m.BalanceChange),
             MoneyFormatter.Format(m.EndBalance),
             maxBalance == 0 ? 0 : (double)(Math.Abs((decimal)m.EndBalance.Cents) * 100 / maxBalance),
             m.EndBalance.Sign < 0,
-            m.CashFlow.Sign < 0)).ToList();
+            m.BalanceChange.Sign < 0)).ToList();
 
         RecurringExpenses = result.RecurringExpenses.Select(ToRecurring).ToList();
         RecurringIncomes = result.RecurringIncomes.Select(ToRecurring).ToList();
@@ -313,7 +355,8 @@ public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
         HasRecurring = RecurringExpenses.Count + RecurringIncomes.Count + RecurringTransfers.Count > 0;
 
         var full = result.Months.Count - 1;
-        CategoriesTitle = $"Dépenses par catégorie : moyenne mensuelle et prévision sur les {full} prochain{(full > 1 ? "s" : string.Empty)} mois complet{(full > 1 ? "s" : string.Empty)}";
+        CategoriesTitle = "Vos dépenses habituelles par catégorie";
+        FullMonthsText = $"Sur les {full} prochain{(full > 1 ? "s" : string.Empty)} mois complet{(full > 1 ? "s" : string.Empty)}";
         Categories = result.Categories.Select(c => new CategoryForecastItem(
             c.Category is null ? "Sans catégorie" : c.Category.Name,
             c.MonthlyAverage is { } average ? MoneyFormatter.Format(average) : "—",
@@ -383,7 +426,7 @@ public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
         BalanceSeries =
         [
             new ChartSeries("Solde réel", "AccentBrush", real, realTexts, Area: true),
-            new ChartSeries("Solde", "Accent2Brush", forecast, forecastTexts, Dashed: true),
+            new ChartSeries("Solde prévu", "Accent2Brush", forecast, forecastTexts, Dashed: true),
         ];
 
         FlowLabels = future.Select(m => FrenchDate.ShortMonth(m.Month.Start)).ToList();
@@ -394,6 +437,16 @@ public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
             new ChartSeries("Dépenses", "ExpenseBrush", future.Select(m => (double?)(m.KnownExpense.Cents + m.EstimatedExpense.Cents) / 100).ToList(),
                 future.Select(m => $"{MoneyFormatter.Format(m.KnownExpense + m.EstimatedExpense)} (dont estimé {MoneyFormatter.Format(m.EstimatedExpense)})").ToList(), Dashed: true),
         ];
+        // Un compte alimenté par virements (porte-monnaie, livret) : les virements nets sont montrés à côté des revenus et des dépenses.
+        if (future.Any(m => m.TransfersIn.Sign != 0 || m.TransfersOut.Sign != 0))
+        {
+            FlowSeries =
+            [
+                .. FlowSeries,
+                new ChartSeries("Virements (reçus − envoyés)", "Accent2Brush", future.Select(m => (double?)(m.TransfersIn.Cents - m.TransfersOut.Cents) / 100).ToList(),
+                    future.Select(m => $"{Signed(m.TransfersIn - m.TransfersOut)} (reçus {MoneyFormatter.Format(m.TransfersIn)}, envoyés {MoneyFormatter.Format(m.TransfersOut)})").ToList(), Dashed: true),
+            ];
+        }
     }
 
     private RecurringItem ToRecurring(RecurringForecast r)
@@ -409,6 +462,11 @@ public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
     }
 
     private string AccountName(long id) => _accountNames.TryGetValue(id, out var name) ? name : "Compte inconnu";
+
+    // « reçus 120,00 € », « envoyés 150,00 € » ou les deux ; rien quand aucun virement ne concerne le périmètre.
+    private static string TransfersDetailOf(Money received, Money sent) =>
+        string.Join(" · ", new[] { received.Sign == 0 ? null : "reçus " + MoneyFormatter.Format(received), sent.Sign == 0 ? null : "envoyés " + MoneyFormatter.Format(sent) }
+            .Where(part => part is not null));
 
     private static string Signed(Money amount) => (amount.Sign > 0 ? "+" : string.Empty) + MoneyFormatter.Format(amount);
 

@@ -242,8 +242,9 @@ public sealed class Phase13ViewModelTests : IDisposable
         page.SelectedKind = page.KindChoices.Single(k => k.Kind == ReportPeriodKind.Year);
         Assert.Equal("Année 2026", page.PeriodText);
         Assert.Equal("15,00 €", Plain(page.TotalText));
-        Assert.False(page.HasDifference);
-        Assert.Contains("semaine ou un mois", page.ComparisonNote);
+        Assert.True(page.HasDifference); // douze budgets mensuels : 3 600,00 − 15,00
+        Assert.Equal("+3 585,00 €", Plain(page.DifferenceText));
+        Assert.Contains("budgets mensuels des mois couverts", page.ComparisonNote);
 
         page.SelectedAccount = page.AccountChoices.Single(x => x.Id == b.Id);
         Assert.Equal("5,00 €", Plain(page.TotalText));

@@ -4,7 +4,7 @@
         x:Class="BudgetApp.Desktop.Views.StatementImportWindow"
         x:DataType="vm:StatementImportViewModel"
         Title="Importer un relevé bancaire"
-        Width="980" Height="760" MinWidth="760" MinHeight="520"
+        Width="1020" Height="840" MinWidth="780" MinHeight="560"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
         FontSize="{DynamicResource FontSizeBody}"
@@ -31,21 +31,31 @@
             <TextBlock Classes="secondary" Text="{Binding FileText}" TextTrimming="CharacterEllipsis" />
         </StackPanel>
 
-        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="16">
-            <StackPanel Spacing="6">
-                <TextBlock Text="Compte du relevé" FontWeight="SemiBold" />
+        <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="20">
+            <StackPanel Spacing="4">
+                <TextBlock Text="1. Sur quel compte ajouter ces opérations ?" FontWeight="SemiBold" />
                 <ComboBox ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}" ItemTemplate="{StaticResource ChoiceTemplate}"
                           HorizontalAlignment="Stretch" AutomationProperties.Name="Compte du relevé" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                           Text="Choisissez le compte de l'application qui correspond au compte de la banque d'où vient le fichier." />
             </StackPanel>
-            <CheckBox Grid.Column="1" VerticalAlignment="Bottom" IsChecked="{Binding MarkChecked}" Content="Marquer les opérations importées comme pointées" />
+            <StackPanel Grid.Column="1" Spacing="4">
+                <CheckBox IsChecked="{Binding MarkChecked}" AutomationProperties.Name="Marquer comme vues sur le relevé">
+                    <TextBlock Text="Marquer ces opérations comme « vues sur le relevé »" TextWrapping="Wrap" FontWeight="SemiBold" />
+                </CheckBox>
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" Margin="28,0,0,0"
+                           Text="Elles viennent de la banque, elles sont donc sûres : elles reçoivent le badge « Pointée ». Cela sert au rapprochement (page Comptes, bouton liste) pour vérifier que votre solde est le même que celui de la banque. Sans importance si vous n'utilisez pas le rapprochement." />
+            </StackPanel>
         </Grid>
 
         <!-- Correspondance des colonnes d'un CSV (reconnue d'après les noms des colonnes, modifiable). -->
         <Border Grid.Row="2" Classes="card" Padding="14,10" IsVisible="{Binding IsCsv}">
             <StackPanel Spacing="8">
-                <TextBlock Text="Colonnes du fichier" FontWeight="SemiBold" />
-                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" IsVisible="{Binding NeedsMapping}"
-                           Text="Les colonnes n'ont pas été reconnues par leur nom : indiquez où se trouvent la date, le libellé et le montant." />
+                <TextBlock Text="2. Colonnes du fichier (déjà remplies automatiquement)" FontWeight="SemiBold" />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" IsVisible="{Binding !NeedsMapping}"
+                           Text="L'application a reconnu les colonnes de votre banque. N'y touchez que si les dates ou les montants de la liste ci-dessous paraissent faux. Un fichier a soit une colonne « Montant » (négatif = dépense), soit deux colonnes « Débit » et « Crédit »." />
+                <TextBlock Foreground="{DynamicResource WarningTextBrush}" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" IsVisible="{Binding NeedsMapping}"
+                           Text="Les colonnes n'ont pas été reconnues : indiquez où se trouvent la date, le libellé et le montant (ou le débit et le crédit). Les exemples entre parenthèses viennent de la première ligne du fichier." />
                 <Grid ColumnDefinitions="*,*,*,*,*" ColumnSpacing="10">
                     <StackPanel Spacing="4">
                         <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Date" />
@@ -73,10 +83,17 @@
 
         <Border Grid.Row="3" Classes="card" Padding="8">
             <Grid RowDefinitions="Auto,*">
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="6,0,0,6">
-                    <Button Content="Tout cocher" Command="{Binding SelectAllCommand}" />
-                    <Button Content="Tout décocher" Command="{Binding SelectNoneCommand}" />
-                </StackPanel>
+                <Grid ColumnDefinitions="*,Auto" Margin="6,0,0,6">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="3. Vérifiez les opérations : seules les lignes cochées seront ajoutées" FontWeight="SemiBold" />
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                                   Text="« Déjà saisie ? » : vous avez déjà une opération du même jour et du même montant sur ce compte ; la ligne est décochée pour éviter un doublon. Choisissez une catégorie à droite si besoin (proposée d'après vos opérations au libellé semblable)." />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                        <Button Content="Tout cocher" Command="{Binding SelectAllCommand}" />
+                        <Button Content="Tout décocher" Command="{Binding SelectNoneCommand}" />
+                    </StackPanel>
+                </Grid>
                 <ScrollViewer Grid.Row="1">
                     <ItemsControl ItemsSource="{Binding Lines}">
                         <ItemsControl.ItemTemplate>
@@ -112,7 +129,7 @@
             <TextBlock Text="{Binding ProblemText}" IsVisible="{Binding HasProblem}" TextWrapping="Wrap"
                        Foreground="{DynamicResource DangerTextBrush}" />
             <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
-                       Text="Une sortie d'argent devient une dépense, une entrée un revenu. Les catégories proposées viennent de vos opérations au libellé semblable. Les virements entre vos comptes ne sont pas reconnus : décochez-les si vous les avez déjà saisis." />
+                       Text="Une sortie d'argent devient une dépense, une entrée un revenu. Attention : un virement entre deux de vos comptes apparaît ici comme une dépense ou un revenu ; décochez-le si vous l'avez déjà saisi comme virement. Rien n'est enregistré avant « Importer »." />
         </StackPanel>
 
         <StackPanel Grid.Row="5" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">

@@ -46,6 +46,38 @@ public static class BudgetRules
     public static bool IsValidAmount(Money amount) => amount.Sign >= 0;
 
     /// <summary>
+    /// Budget d'une période quelconque (année, période personnalisée ; demande de l'utilisateur du 2026-11-29) : somme des montants du budget
+    /// pour chaque semaine ou chaque mois qui chevauche la période ; une semaine ou un mois incomplet compte au prorata de ses jours dans la période,
+    /// arrondi au centime (demi-centime vers le haut). Le report n'est pas compté. Null si aucune semaine ou aucun mois couvert n'a de montant.
+    /// </summary>
+    public static Money? AmountOver(Budget budget, DatePeriod range)
+    {
+        ArgumentNullException.ThrowIfNull(budget);
+        Int128 sum = 0;
+        var any = false;
+        var current = PeriodContaining(budget.Kind, range.Start);
+        while (current.Start <= range.End)
+        {
+            if (AmountFor(budget, current) is { } amount)
+            {
+                var from = current.Start > range.Start ? current.Start : range.Start;
+                var to = current.End < range.End ? current.End : range.End;
+                var days = to.DayNumber - from.DayNumber + 1;
+                sum += days == current.DayCount ? amount.Cents : RoundedDivision.Divide((Int128)amount.Cents * days, current.DayCount);
+                any = true;
+            }
+
+            if (current.End >= range.End)
+                break;
+            current = Next(budget.Kind, current);
+        }
+
+        if (sum > long.MaxValue)
+            throw new OverflowException("Le budget de la période dépasse la capacité de l'entier 64 bits.");
+        return any ? Money.FromCents((long)sum) : null;
+    }
+
+    /// <summary>
     /// Compare un budget et les dépenses de la période (§11.3) : reste = budget − dépenses, dépassement si les dépenses dépassent strictement le
     /// budget, consommation en dixièmes de pour cent arrondie une seule fois.
     /// </summary>

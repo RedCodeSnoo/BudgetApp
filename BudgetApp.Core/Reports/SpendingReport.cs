@@ -58,11 +58,15 @@ public static class SpendingReport
             ReportPeriodKind.Month => BudgetPeriodKind.Monthly,
             _ => (BudgetPeriodKind?)null,
         };
-        var compare = budgetKind is not null && accountId is null;
+        var compare = accountId is null;
         var historyStart = lines.Count == 0 ? (DateOnly?)null : lines.Min(line => line.Date);
         var previous = historyStart is { } start
             ? ReportPeriods.PreviousPeriods(kind, period, AveragePeriods, start)
             : [];
+        // Période personnalisée : seules les périodes entièrement couvertes par l'historique comptent dans la moyenne (une période de 334 jours
+        // dont seul le dernier mois contient des dépenses donnerait une moyenne trompeuse).
+        if (kind == ReportPeriodKind.Custom && historyStart is { } first)
+            previous = previous.Where(p => p.Start >= first).ToList();
 
         var result = new List<CategorySpendingLine>();
         Int128 differenceSum = 0;
@@ -74,10 +78,9 @@ public static class SpendingReport
 
             var spent = SpendingLines.Total(lines, period, category.Id, accountId);
             BudgetStatus? comparison = null;
-            if (compare && budgets.FirstOrDefault(b => b.CategoryId == category.Id && b.Kind == budgetKind) is { } budget
-                && BudgetRules.AmountFor(budget, period) is { } amount)
+            if (compare && BudgetFor(kind, budgetKind, budgets, category.Id, period, lines) is { } available)
             {
-                comparison = BudgetRules.Evaluate(amount + BudgetRollover.CarryInto(budget, period, lines), spent);
+                comparison = BudgetRules.Evaluate(available, spent);
                 differenceSum += comparison.Remaining.Cents;
                 anyComparison = true;
             }
@@ -102,6 +105,30 @@ public static class SpendingReport
 
         var total = SpendingLines.Total(lines, period, categoryId, accountId);
         return new SpendingReportResult(result, total, anyComparison ? ToMoney(differenceSum) : null);
+    }
+
+    /// <summary>
+    /// Budget disponible d'une catégorie pour la période : semaine ou mois, le budget de même périodicité (report compris) ; année ou période
+    /// personnalisée, les budgets mensuels des mois couverts (au prorata d'un mois incomplet), à défaut les budgets hebdomadaires.
+    /// </summary>
+    public static Money? BudgetFor(
+        ReportPeriodKind kind, BudgetPeriodKind? budgetKind, IReadOnlyList<Budget> budgets, long categoryId, DatePeriod period, IReadOnlyList<SpendingLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(budgets);
+        if (budgetKind is not null)
+        {
+            return budgets.FirstOrDefault(b => b.CategoryId == categoryId && b.Kind == budgetKind) is { } budget && BudgetRules.AmountFor(budget, period) is { } amount
+                ? amount + BudgetRollover.CarryInto(budget, period, lines)
+                : null;
+        }
+
+        foreach (var kindToTry in new[] { BudgetPeriodKind.Monthly, BudgetPeriodKind.Weekly })
+        {
+            if (budgets.FirstOrDefault(b => b.CategoryId == categoryId && b.Kind == kindToTry) is { } budget && BudgetRules.AmountOver(budget, period) is { } total)
+                return total;
+        }
+
+        return null;
     }
 
     /// <summary>Dépenses des <paramref name="count"/> dernières périodes du même genre (la période affichée comprise), de la plus ancienne à la plus récente.</summary>
@@ -185,17 +212,18 @@ public static class SpendingReport
             ReportPeriodKind.Month => BudgetPeriodKind.Monthly,
             _ => (BudgetPeriodKind?)null,
         };
+        var budgetCategories = budgets.Select(b => b.CategoryId).Distinct().Where(id => categoryId is null || id == categoryId).ToList();
         var budgetValues = periods.Select(p =>
         {
-            if (budgetKind is null || accountId is not null)
+            if (accountId is not null)
                 return (Money?)null;
             Int128 sum = 0;
             var any = false;
-            foreach (var budget in budgets.Where(b => b.Kind == budgetKind && (categoryId is null || b.CategoryId == categoryId)))
+            foreach (var id in budgetCategories)
             {
-                if (BudgetRules.AmountFor(budget, p) is not { } amount)
+                if (BudgetFor(kind, budgetKind, budgets, id, p, lines) is not { } amount)
                     continue;
-                sum += amount.Cents + BudgetRollover.CarryInto(budget, p, lines).Cents;
+                sum += amount.Cents;
                 any = true;
             }
 

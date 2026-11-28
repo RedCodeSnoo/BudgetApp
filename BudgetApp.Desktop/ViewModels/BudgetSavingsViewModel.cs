@@ -294,7 +294,7 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
         }
 
         // Période personnalisée : la moyenne porte sur les périodes de même durée qui la précèdent.
-        var unit = kind == ReportPeriodKind.Custom ? $"{period.DayCount} jours" : string.Empty;
+        var unit = kind == ReportPeriodKind.Custom ? $"{period.DayCount} j" : string.Empty;
         Rows = report.Lines.Select(line => ToRow(line, unit)).ToList();
         TotalText = MoneyFormatter.Format(report.TotalSpent);
         HasDifference = report.BudgetDifference is not null;
@@ -304,7 +304,11 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
             _ when accountId is not null => "Un budget couvre tous les comptes : la comparaison au budget n'est pas affichée quand un compte est choisi.",
             ReportPeriodKind.Week => "Comparaison aux budgets hebdomadaires.",
             ReportPeriodKind.Month => "Comparaison aux budgets mensuels.",
-            _ => "Les budgets se comparent sur une semaine ou un mois : choisissez « Semaine » ou « Mois » pour voir les différences.",
+            ReportPeriodKind.Year => "Budget de l'année : la somme des budgets mensuels des mois couverts (à défaut, des budgets hebdomadaires).",
+            _ => $"Budget de la période : la somme des budgets mensuels des mois couverts, au prorata des jours pour un mois incomplet (à défaut, des budgets hebdomadaires). "
+                + (report.Lines.Any(l => l.AveragePeriods > 0)
+                    ? $"Moyenne : les périodes de {period.DayCount} jours juste avant celle-ci, entièrement couvertes par votre historique."
+                    : $"Pas de moyenne : votre historique ne contient pas encore une période complète de {period.DayCount} jours avant le {FrenchDate.Format(period.Start)}."),
         };
 
         var max = evolution.Select(e => e.Spent.Cents).DefaultIfEmpty(0).Max();
@@ -367,7 +371,7 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
     private static SpendingRowItem Row(CategorySpendingLine line, string unit)
     {
         var name = line.Category is null ? "Sans catégorie" : line.Category.State == CategoryState.Inactive ? line.Category.Name + " (inactive)" : line.Category.Name;
-        var average = line.Average is { } value ? $"{MoneyFormatter.Format(value)} {(unit.Length > 0 ? $"({line.AveragePeriods} × {unit})" : $"(sur {line.AveragePeriods} période{(line.AveragePeriods > 1 ? "s" : string.Empty)})")}" : "—";
+        var average = line.Average is { } value ? $"{MoneyFormatter.Format(value)} {(unit.Length == 0 ? $"(sur {line.AveragePeriods} période{(line.AveragePeriods > 1 ? "s" : string.Empty)})" : line.AveragePeriods == 1 ? $"(1 période de {unit})" : $"({line.AveragePeriods} périodes de {unit})")}" : "—";
         if (line.Comparison is { } comparison)
         {
             var exceeded = comparison.State == BudgetState.Exceeded;

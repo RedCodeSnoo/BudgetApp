@@ -76,7 +76,7 @@ public class ReportsTests
     }
 
     [Fact]
-    public void Annee_periode_personnalisee_et_filtre_de_compte_n_ont_pas_de_comparaison()
+    public void Annee_et_periode_personnalisee_comparent_aux_budgets_mensuels_mais_pas_un_filtre_de_compte()
     {
         var budgets = new[] { B(1, BudgetPeriodKind.Monthly, 20000) };
         var lines = new[] { L(D(2026, 11, 3), 1, 6000, account: 1), L(D(2026, 11, 4), 1, 1000, account: 2) };
@@ -85,8 +85,10 @@ public class ReportsTests
         var custom = SpendingReport.Build(ReportPeriodKind.Custom, new DatePeriod(D(2026, 11, 3), D(2026, 11, 3)), [C(1, "Courses")], budgets, lines);
         var account = SpendingReport.Build(ReportPeriodKind.Month, November, [C(1, "Courses")], budgets, lines, accountId: 2);
 
-        Assert.Null(year.Lines[0].Comparison);
+        // Année : douze mois de budget (200,00 € × 12). Un seul jour de novembre : 200,00 € × 1/30 = 6,67 € (arrondi au centime).
+        Assert.Equal((240000L, 233000L), (year.Lines[0].Comparison!.Budget.Cents, year.Lines[0].Comparison!.Remaining.Cents));
         Assert.Equal(6000, custom.Lines[0].Spent.Cents);
+        Assert.Equal((667L, BudgetState.Exceeded), (custom.Lines[0].Comparison!.Budget.Cents, custom.Lines[0].Comparison!.State));
         Assert.Null(custom.Lines[0].Average);
         Assert.Null(account.Lines[0].Comparison);
         Assert.Equal(1000, account.Lines[0].Spent.Cents);

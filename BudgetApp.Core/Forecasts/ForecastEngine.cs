@@ -246,14 +246,25 @@ public static class ForecastEngine
     }
 
     /// <summary>
-    /// Moyenne mensuelle des virements effectifs (hors séries) de chaque couple de comptes actifs, sur les mois complets (six au plus) depuis le
-    /// premier virement de ce couple, et reste à prévoir pour le mois en cours (moyenne moins les virements déjà faits ce mois-ci).
+    /// Moyenne mensuelle des virements effectifs (hors séries) de chaque couple de comptes actifs, sur les mois complets (six au plus) depuis la
+    /// première opération de l'un des deux comptes (et non depuis le premier virement : un virement exceptionnel n'est pas une habitude mensuelle,
+    /// correction du 2026-11-29), et reste à prévoir pour le mois en cours (moyenne moins les virements déjà faits ce mois-ci).
     /// </summary>
     public static IReadOnlyList<(long Source, long Destination, Money Average, Money Remaining)> TransferEstimates(
         ForecastInput input, DateOnly today, DatePeriod currentMonth, IReadOnlySet<long> activeIds)
     {
         ArgumentNullException.ThrowIfNull(input);
         var result = new List<(long, long, Money, Money)>();
+        var firstActivity = new Dictionary<long, DateOnly>();
+        foreach (var operation in input.Operations.Where(o => o.Date <= today))
+        {
+            foreach (var account in new[] { operation.AccountId, operation.DestinationAccountId })
+            {
+                if (account is { } id && (!firstActivity.TryGetValue(id, out var first) || operation.Date < first))
+                    firstActivity[id] = operation.Date;
+            }
+        }
+
         var transfers = input.Operations
             .Where(o => o.Type == OperationType.Transfer && o.Date <= today && !input.SeriesOperationIds.Contains(o.Id)
                 && o.AccountId is { } s && o.DestinationAccountId is { } d && activeIds.Contains(s) && activeIds.Contains(d))
@@ -261,7 +272,8 @@ public static class ForecastEngine
             .OrderBy(g => g.Key.Source).ThenBy(g => g.Key.Destination);
         foreach (var pair in transfers)
         {
-            var window = CompleteMonthsBefore(currentMonth, pair.Min(o => o.Date));
+            var start = firstActivity[pair.Key.Source] < firstActivity[pair.Key.Destination] ? firstActivity[pair.Key.Source] : firstActivity[pair.Key.Destination];
+            var window = CompleteMonthsBefore(currentMonth, start);
             if (window.Count == 0)
                 continue;
             Int128 sum = 0, done = 0;

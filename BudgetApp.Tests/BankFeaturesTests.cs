@@ -332,7 +332,7 @@ public class BankFeaturesTests
     }
 
     [Fact]
-    public void L_evolution_filtree_sur_un_compte_n_a_pas_de_budget_et_une_annee_non_plus()
+    public void L_evolution_filtree_sur_un_compte_n_a_pas_de_budget_l_annee_et_la_periode_libre_en_ont()
     {
         var lines = new[] { Spent(D(2026, 11, 2), 1000), new SpendingLine(D(2026, 11, 2), 2, 10, Money.FromCents(5000)) };
 
@@ -340,11 +340,13 @@ public class BankFeaturesTests
         Assert.Equal([null, null, null], byAccount.Budgets);
         Assert.Equal(1000, byAccount.Totals[2].Cents);
 
+        // Année : les budgets mensuels de chaque mois couvert (aucun avant janvier 2026).
         var year = SpendingReport.EvolutionByCategory(ReportPeriodKind.Year, new DatePeriod(D(2026, 1, 1), D(2026, 12, 31)), [Monthly(30000, null)], lines, 2);
-        Assert.All(year.Budgets, b => Assert.Null(b));
+        Assert.Equal([null, 360000L], year.Budgets.Select(b => b?.Cents));
+        // Période personnalisée de dix jours : 300,00 € × 10/31 (deux périodes en octobre) puis × 10/30 (novembre), au prorata.
         var custom = SpendingReport.EvolutionByCategory(ReportPeriodKind.Custom, new DatePeriod(D(2026, 11, 1), D(2026, 11, 10)), [Monthly(30000, null)], lines, 3);
         Assert.Equal([D(2026, 10, 12), D(2026, 10, 22), D(2026, 11, 1)], custom.Periods.Select(p => p.Start));
-        Assert.All(custom.Budgets, b => Assert.Null(b));
+        Assert.Equal([9677L, 9677L, 10000L], custom.Budgets.Select(b => b!.Value.Cents));
     }
 
     [Fact]
@@ -359,9 +361,34 @@ public class BankFeaturesTests
         };
         var report = SpendingReport.Build(ReportPeriodKind.Custom, new DatePeriod(D(2026, 10, 1), D(2026, 11, 30)), [Food], [], lines);
 
-        // Périodes de 61 jours : 01/08–30/09, 01/06–31/07, 01/04–31/05 (la dernière contient la ligne la plus ancienne).
-        Assert.Equal(3, report.Lines[0].AveragePeriods);
-        Assert.Equal(RoundedDivision.Divide(6000 + 3000 + 99999, 3), report.Lines[0].Average!.Value.Cents);
+        // Périodes de 61 jours : 01/08–30/09 et 01/06–31/07 ; 01/04–31/05 commence avant la plus ancienne dépense (31/05) : elle n'est
+        // couverte qu'en partie par l'historique et ne compte pas.
+        Assert.Equal(2, report.Lines[0].AveragePeriods);
+        Assert.Equal(RoundedDivision.Divide(6000 + 3000, 2), report.Lines[0].Average!.Value.Cents);
+    }
+
+    [Theory]
+    [InlineData(2026, 1, 1, 2026, 12, 31, 360000)] // douze mois complets
+    [InlineData(2026, 11, 1, 2026, 11, 30, 30000)] // un mois complet
+    [InlineData(2026, 11, 16, 2026, 12, 15, 30000)] // 15/30 de novembre + 15/31 de décembre = 150,00 + 145,16
+    [InlineData(2028, 2, 1, 2028, 2, 14, 14483)] // 14/29 de février bissextile
+    public void Le_budget_d_une_periode_libre_est_au_prorata_des_jours(int y1, int m1, int d1, int y2, int m2, int d2, long expected)
+    {
+        var budget = Monthly(30000, null);
+        var actual = BudgetRules.AmountOver(budget, new DatePeriod(D(y1, m1, d1), D(y2, m2, d2)))!.Value.Cents;
+        Assert.Equal(expected == 30000 && d1 == 16 ? 15000 + 14516 : expected, actual);
+    }
+
+    [Fact]
+    public void Un_budget_sans_montant_sur_la_periode_n_existe_pas_et_un_budget_retire_compte_zero()
+    {
+        var budget = Monthly(30000, null, new BudgetVersion(D(2026, 6, 1), null));
+        Assert.Null(BudgetRules.AmountOver(budget, new DatePeriod(D(2025, 1, 1), D(2025, 12, 31))));
+        Assert.Equal(150000, BudgetRules.AmountOver(budget, new DatePeriod(D(2026, 1, 1), D(2026, 12, 31)))!.Value.Cents); // janvier à mai
+        var weekly = new Budget(2, 10, BudgetPeriodKind.Weekly, [new BudgetVersion(D(2026, 1, 1), Money.FromCents(7000))]);
+        Assert.Equal(7000 + 3000, BudgetRules.AmountOver(weekly, new DatePeriod(D(2026, 11, 16), D(2026, 11, 25)))!.Value.Cents); // une semaine + 3/7
+        var report = SpendingReport.Build(ReportPeriodKind.Year, new DatePeriod(D(2026, 1, 1), D(2026, 12, 31)), [Food], [weekly], [Spent(D(2026, 3, 1), 100)]);
+        Assert.NotNull(report.Lines[0].Comparison); // à défaut de budget mensuel, les budgets hebdomadaires
     }
 
     [Fact]
@@ -401,6 +428,20 @@ public class BankFeaturesTests
         // Vue globale : le virement passe d'un compte à l'autre, le total ne change pas à cause de lui.
         var all = Forecast(ops, account: null);
         Assert.Equal((-27000L, -27000L - 4 * 9000L), (all.RealBalance.Cents, all.ForecastBalance.Cents));
+    }
+
+    [Fact]
+    public void Un_virement_exceptionnel_est_moyenne_sur_tout_l_historique_et_non_depuis_sa_date()
+    {
+        var ops = new List<Operation> { Op(1, OperationType.Expense, 100, D(2026, 2, 3), account: 1) }; // le compte existe depuis février
+        ops.Add(Op(2, OperationType.Transfer, 60000, D(2026, 10, 15), account: 1, destination: 2));
+
+        var estimates = ForecastEngine.TransferEstimates(
+            new ForecastInput([A(1), A(2)], ops, new Dictionary<long, IReadOnlyList<SplitPart>>(), [], new HashSet<long>(), [], [], Today, 3),
+            Today, CalendarPeriods.MonthContaining(Today), new HashSet<long> { 1, 2 });
+
+        // Six mois complets (mai à octobre) : 600,00 € ÷ 6 = 100,00 € par mois, et non 600,00 € par mois.
+        Assert.Equal([(1L, 2L, 10000L)], estimates.Select(e => (e.Source, e.Destination, e.Average.Cents)));
     }
 
     [Fact]

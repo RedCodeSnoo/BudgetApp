@@ -16,7 +16,7 @@
     <UserControl.Resources>
         <!-- Une ligne de la liste : date, description avec étiquettes, détail, montant. Aucun bouton d'action dans cette sous-étape. -->
         <DataTemplate x:Key="OperationRowTemplate" x:DataType="vm:OperationRowViewModel">
-            <Border Padding="0,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
+            <Border Classes="op-row" Padding="10,10" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
                     <controls:AccountAvatar ColorKey="{Binding AvatarColorKey}" IconKind="{Binding AvatarIcon}" Width="40" Height="40"
                                             VerticalAlignment="Center" />
@@ -179,7 +179,27 @@
                 <TextBlock Classes="secondary" Margin="0,8,0,8" IsVisible="{Binding HasNoMatch}"
                            Text="Aucune opération ne correspond à ces filtres." />
 
-                <ItemsControl ItemsSource="{Binding VisibleRows}" ItemTemplate="{StaticResource OperationRowTemplate}" />
+                <!-- Opérations regroupées par jour : en-tête de date, puis les lignes du jour. -->
+                <ItemsControl ItemsSource="{Binding VisibleGroups}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:OperationDayGroup">
+                            <StackPanel Margin="0,10,0,6">
+                                <Border Classes="day-header">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <Border Classes="pill accent" IsVisible="{Binding HasSubtitle}" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Subtitle}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{Binding CountText}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                                <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource OperationRowTemplate}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
 
                 <Button Content="{Binding MoreText}" Command="{Binding ShowMoreCommand}" IsVisible="{Binding HasMore}"
                         HorizontalAlignment="Center" Margin="0,12,0,4" />

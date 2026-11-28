@@ -147,8 +147,8 @@
                 </Border>
                 <Border Grid.Column="1" Classes="card">
                     <StackPanel Spacing="12">
-                        <TextBlock Classes="section-title" Text="Revenus et dépenses sur six mois" />
-                        <charts:BarChart Labels="{Binding MonthLabels}" Series="{Binding FlowSeries}" Height="230" />
+                        <TextBlock Classes="section-title" Text="Cash flow sur six mois" />
+                        <charts:BarChart Labels="{Binding MonthLabels}" Series="{Binding FlowSeries}" Stacked="True" Overlays="{Binding FlowOverlays}" Height="250" />
                     </StackPanel>
                 </Border>
             </Grid>

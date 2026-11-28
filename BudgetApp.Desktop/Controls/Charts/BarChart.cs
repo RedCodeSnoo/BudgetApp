@@ -77,8 +77,13 @@ public sealed class BarChart : ChartBase
 
         var legendHeight = DrawLegend(context, [.. series, .. overlays], 0, overlays);
         var stacked = Stacked;
+        // Empilées : les valeurs positives s'empilent au-dessus de zéro, les négatives en dessous (revenus en haut, dépenses en bas).
         var barValues = stacked
-            ? Enumerable.Range(0, labels.Count).Select(i => series.Sum(s => i < s.Values.Count ? Math.Max(0, s.Values[i] ?? 0) : 0))
+            ? Enumerable.Range(0, labels.Count).SelectMany(i => new[]
+            {
+                series.Sum(s => i < s.Values.Count ? Math.Max(0, s.Values[i] ?? 0) : 0),
+                series.Sum(s => i < s.Values.Count ? Math.Min(0, s.Values[i] ?? 0) : 0),
+            })
             : series.SelectMany(s => s.Values).Where(v => v is not null).Select(v => v!.Value);
         var (min, max, step) = NiceScale(barValues.Concat(overlays.SelectMany(s => s.Values).Where(v => v is not null).Select(v => v!.Value)));
         var axisWidth = Enumerable.Range(0, (int)Math.Round((max - min) / step) + 1)
@@ -128,7 +133,7 @@ public sealed class BarChart : ChartBase
             // Empilées : la série du haut de la barre est listée en premier, comme à l'écran.
             foreach (var s in stacked ? series.Reverse() : series)
             {
-                if (hovered < s.ValueTexts.Count && (!stacked || (hovered < s.Values.Count && s.Values[hovered] is > 0)))
+                if (hovered < s.ValueTexts.Count && (!stacked || (hovered < s.Values.Count && s.Values[hovered] is { } v && v != 0)))
                     lines.Add((Brush(s.ColorKey), $"{s.Name}{(s.Dashed ? " (prévision)" : string.Empty)} : {s.ValueTexts[hovered]}"));
             }
 
@@ -166,27 +171,32 @@ public sealed class BarChart : ChartBase
         for (var i = 0; i < count; i++)
         {
             var left = plot.Left + i * groupWidth + (groupWidth - barWidth) / 2;
-            double bottom = 0;
-            var segments = new List<(Rect Rect, ChartSeries Series)>();
-            foreach (var s in series)
+            foreach (var positive in new[] { true, false })
             {
-                if (i >= s.Values.Count || s.Values[i] is not { } value || value <= 0)
-                    continue;
-                var top = bottom + value;
-                segments.Add((new Rect(left, y(top), barWidth, Math.Max(1, y(bottom) - y(top))), s));
-                bottom = top;
-            }
+                double edge = 0;
+                var segments = new List<(Rect Rect, ChartSeries Series)>();
+                foreach (var s in series)
+                {
+                    if (i >= s.Values.Count || s.Values[i] is not { } value || (positive ? value <= 0 : value >= 0))
+                        continue;
+                    var next = edge + value;
+                    var top = Math.Min(y(next), y(edge));
+                    segments.Add((new Rect(left, top, barWidth, Math.Max(1, Math.Abs(y(next) - y(edge)))), s));
+                    edge = next;
+                }
 
-            if (segments.Count == 0)
-                continue;
-            // Une seule forme arrondie pour la barre entière, découpée ensuite en segments colorés.
-            var whole = new Rect(left, y(bottom), barWidth, y(0) - y(bottom));
-            using (context.PushClip(new RoundedRect(whole, 6, 6, 2, 2)))
-            {
-                foreach (var (rect, s) in segments)
-                    DrawBar(context, rect, s, 0);
-                foreach (var (rect, _) in segments.Take(segments.Count - 1))
-                    context.DrawLine(separator, rect.TopLeft, rect.TopRight);
+                if (segments.Count == 0)
+                    continue;
+                // Une seule forme arrondie du côté opposé à zéro, découpée ensuite en segments colorés.
+                var whole = new Rect(left, Math.Min(y(edge), y(0)), barWidth, Math.Abs(y(0) - y(edge)));
+                var clip = positive ? new RoundedRect(whole, 6, 6, 0, 0) : new RoundedRect(whole, 0, 0, 6, 6);
+                using (context.PushClip(clip))
+                {
+                    foreach (var (rect, s) in segments)
+                        DrawBar(context, rect, s, 0);
+                    foreach (var (rect, _) in segments.Take(segments.Count - 1))
+                        context.DrawLine(separator, positive ? rect.TopLeft : rect.BottomLeft, positive ? rect.TopRight : rect.BottomRight);
+                }
             }
         }
     }

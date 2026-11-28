@@ -157,6 +157,11 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial IReadOnlyList<ChartSeries> FlowSeries { get; set; } = [];
 
+    /// <summary>Courbe du solde de chaque mois, par-dessus les barres de cash flow.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSeries> FlowOverlays { get; set; } = [];
+
+
     [ObservableProperty]
     public partial IReadOnlyList<OperationRowViewModel> RecentRows { get; set; } = [];
 
@@ -413,11 +418,9 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
 
         var months = Statistics.Months(_operationList, _month.End, 6, today, accountId);
         MonthLabels = months.Select(m => FrenchDate.ShortMonth(m.Month.Start)).ToList();
-        FlowSeries =
-        [
-            new ChartSeries("Revenus", "IncomeBrush", months.Select(m => (double?)m.Income.Cents / 100).ToList(), months.Select(m => MoneyFormatter.Format(m.Income)).ToList()),
-            new ChartSeries("Dépenses", "ExpenseBrush", months.Select(m => (double?)m.Expense.Cents / 100).ToList(), months.Select(m => MoneyFormatter.Format(m.Expense)).ToList()),
-        ];
+        var cashFlow = CashFlowChartData.From(months.Select(m => new CashFlowMonth(FrenchDate.ShortMonth(m.Month.Start), m.Income, m.Expense, null, m.Net)).ToList());
+        FlowSeries = cashFlow.Series;
+        FlowOverlays = cashFlow.Overlays;
     }
 
     private DateOnly Today() => DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);

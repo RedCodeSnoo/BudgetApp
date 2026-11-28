@@ -166,7 +166,12 @@ public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
     public partial IReadOnlyList<string> FlowLabels { get; set; } = [];
 
     [ObservableProperty]
-    public partial IReadOnlyList<ChartSeries> FlowSeries { get; set; } = []; 
+    public partial IReadOnlyList<ChartSeries> FlowSeries { get; set; } = [];
+
+    /// <summary>Courbe du solde de chaque mois, par-dessus les barres de cash flow.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSeries> FlowOverlays { get; set; } = [];
+
 
     [ObservableProperty]
     public partial IReadOnlyList<RecurringItem> RecurringExpenses { get; set; } = [];
@@ -430,23 +435,18 @@ public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
         ];
 
         FlowLabels = future.Select(m => FrenchDate.ShortMonth(m.Month.Start)).ToList();
+        // Cash flow prévu : revenus au-dessus de zéro, dépenses en dessous, virements nets du compte, courbe de la variation du solde.
+        var showTransfers = future.Any(m => m.TransfersIn.Sign != 0 || m.TransfersOut.Sign != 0);
+        var cashFlow = CashFlowChartData.From(future.Select(m => new CashFlowMonth(
+            FrenchDate.ShortMonth(m.Month.Start), m.KnownIncome + m.EstimatedIncome, m.KnownExpense + m.EstimatedExpense,
+            showTransfers ? m.TransfersIn - m.TransfersOut : null, m.BalanceChange)).ToList(), forecast: true);
         FlowSeries =
         [
-            new ChartSeries("Revenus", "IncomeBrush", future.Select(m => (double?)(m.KnownIncome.Cents + m.EstimatedIncome.Cents) / 100).ToList(),
-                future.Select(m => $"{MoneyFormatter.Format(m.KnownIncome + m.EstimatedIncome)} (dont estimé {MoneyFormatter.Format(m.EstimatedIncome)})").ToList(), Dashed: true),
-            new ChartSeries("Dépenses", "ExpenseBrush", future.Select(m => (double?)(m.KnownExpense.Cents + m.EstimatedExpense.Cents) / 100).ToList(),
-                future.Select(m => $"{MoneyFormatter.Format(m.KnownExpense + m.EstimatedExpense)} (dont estimé {MoneyFormatter.Format(m.EstimatedExpense)})").ToList(), Dashed: true),
+            cashFlow.Series[0] with { ValueTexts = future.Select(m => $"+{MoneyFormatter.Format(m.KnownIncome + m.EstimatedIncome)} (dont estimé {MoneyFormatter.Format(m.EstimatedIncome)})").ToList() },
+            cashFlow.Series[1] with { ValueTexts = future.Select(m => $"\u2212{MoneyFormatter.Format(m.KnownExpense + m.EstimatedExpense)} (dont estimé {MoneyFormatter.Format(m.EstimatedExpense)})").ToList() },
+            .. cashFlow.Series.Skip(2),
         ];
-        // Un compte alimenté par virements (porte-monnaie, livret) : les virements nets sont montrés à côté des revenus et des dépenses.
-        if (future.Any(m => m.TransfersIn.Sign != 0 || m.TransfersOut.Sign != 0))
-        {
-            FlowSeries =
-            [
-                .. FlowSeries,
-                new ChartSeries("Virements (reçus − envoyés)", "Accent2Brush", future.Select(m => (double?)(m.TransfersIn.Cents - m.TransfersOut.Cents) / 100).ToList(),
-                    future.Select(m => $"{Signed(m.TransfersIn - m.TransfersOut)} (reçus {MoneyFormatter.Format(m.TransfersIn)}, envoyés {MoneyFormatter.Format(m.TransfersOut)})").ToList(), Dashed: true),
-            ];
-        }
+        FlowOverlays = cashFlow.Overlays;
     }
 
     private RecurringItem ToRecurring(RecurringForecast r)

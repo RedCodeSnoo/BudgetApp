@@ -215,9 +215,9 @@
                 </Border>
                 <Border Grid.Column="1" Classes="card">
                     <StackPanel Spacing="10">
-                        <TextBlock Classes="section-title" Text="Entrées et sorties prévues par mois" />
-                        <TextBlock Classes="caption" TextWrapping="Wrap" Text="Revenus, dépenses et, si le compte en reçoit ou en envoie, virements. Survolez une barre pour le détail." />
-                        <charts:BarChart Labels="{Binding FlowLabels}" Series="{Binding FlowSeries}" Height="260" />
+                        <TextBlock Classes="section-title" Text="Cash flow prévu par mois" />
+                        <TextBlock Classes="caption" TextWrapping="Wrap" Text="Au-dessus de zéro ce qui entre, en dessous ce qui sort (virements compris si le compte en reçoit ou en envoie) ; la courbe donne la variation du solde du mois." />
+                        <charts:BarChart Labels="{Binding FlowLabels}" Series="{Binding FlowSeries}" Stacked="True" Overlays="{Binding FlowOverlays}" Height="260" />
                     </StackPanel>
                 </Border>
             </Grid>

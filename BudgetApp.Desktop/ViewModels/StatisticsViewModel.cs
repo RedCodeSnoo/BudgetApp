@@ -153,6 +153,11 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial IReadOnlyList<ChartSeries> FlowSeries { get; set; } = [];
 
+    /// <summary>Courbe du solde de chaque mois, par-dessus les barres de cash flow.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSeries> FlowOverlays { get; set; } = [];
+
+
     [ObservableProperty]
     public partial IReadOnlyList<ChartSeries> BalanceSeries { get; set; } = [];
 
@@ -366,6 +371,10 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial string FlowNote { get; set; } = string.Empty;
 
+    /// <summary>Index de la première destination qui n'est pas une dépense (épargne, non dépensé) : le diagramme les sépare en deux groupes.</summary>
+    [ObservableProperty]
+    public partial int FlowUseBreak { get; set; } = -1;
+
     private void BuildFlow(long? accountId, DateOnly today)
     {
         var savingsIds = SavingsOverview.SavingsAccountIds(_accountList, _typeList);
@@ -374,6 +383,8 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
         FlowTotalText = MoneyFormatter.Format(flow.Total);
         FlowSources = flow.Sources.Select((n, rank) => FlowSlice(n, rank, flow.Total)).ToList();
         FlowUses = flow.Uses.Select((n, rank) => FlowSlice(n, rank + 3, flow.Total)).ToList();
+        var expenseNodes = flow.Uses.Count(n => n.Kind is FlowNodeKind.Expense or FlowNodeKind.OtherExpenses);
+        FlowUseBreak = expenseNodes > 0 && expenseNodes < flow.Uses.Count ? expenseNodes : -1;
         FlowNote = accountId is null
             ? "Les virements entre vos comptes courants ne figurent pas ici ; les virements nets vers vos comptes d'épargne apparaissent comme « Épargne »."
             : "Vue d'un seul compte : les virements ne figurent pas dans ce diagramme.";
@@ -430,14 +441,12 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
         var figures = Statistics.Months(_operationList, _period.End, count, today, accountId)
             .Where(m => m.Month.Start <= today)
             .ToList();
-        TrendTitle = kind == ReportPeriodKind.Year ? $"Revenus et dépenses, mois par mois ({_period.Start.Year})" : "Revenus et dépenses sur six mois";
+        TrendTitle = kind == ReportPeriodKind.Year ? $"Cash flow mois par mois ({_period.Start.Year})" : "Cash flow sur six mois";
         Months = ToMonthItems(figures.Select(f => (f.Month, f.Income, f.Expense, f.Net)).ToList());
         MonthLabels = figures.Select(f => ShortMonth(f.Month)).ToList();
-        FlowSeries =
-        [
-            new ChartSeries("Revenus", "IncomeBrush", figures.Select(f => (double?)f.Income.Cents / 100).ToList(), figures.Select(f => MoneyFormatter.Format(f.Income)).ToList()),
-            new ChartSeries("Dépenses", "ExpenseBrush", figures.Select(f => (double?)f.Expense.Cents / 100).ToList(), figures.Select(f => MoneyFormatter.Format(f.Expense)).ToList()),
-        ];
+        var cashFlow = CashFlowChartData.From(figures.Select(f => new CashFlowMonth(ShortMonth(f.Month), f.Income, f.Expense, null, f.Net)).ToList());
+        FlowSeries = cashFlow.Series;
+        FlowOverlays = cashFlow.Overlays;
 
         if (figures.Count == 0)
         {

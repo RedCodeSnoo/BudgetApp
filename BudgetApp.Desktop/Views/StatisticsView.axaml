@@ -138,7 +138,8 @@
                            Text="À gauche, d'où vient l'argent ; à droite, où il va. L'épaisseur de chaque ruban est proportionnelle au montant. Survolez un bloc pour le détail." />
                 <TextBlock Classes="secondary" Text="Aucun mouvement sur cette période." IsVisible="{Binding !HasFlow}" />
                 <charts:SankeyChart Sources="{Binding FlowSources}" Uses="{Binding FlowUses}" CenterTitle="Total" CenterValue="{Binding FlowTotalText}"
-                                    Height="400" IsVisible="{Binding HasFlow}" />
+                                    UsesGroupBreak="{Binding FlowUseBreak}" SourcesTitle="D'où vient l'argent" FirstGroupTitle="Dépenses"
+                                    SecondGroupTitle="Épargne et reste" Height="520" IsVisible="{Binding HasFlow}" />
                 <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" Text="{Binding FlowNote}" IsVisible="{Binding HasFlow}" />
             </StackPanel>
         </Border>
@@ -172,7 +173,7 @@
         <Border Classes="card">
             <StackPanel Spacing="12">
                 <TextBlock Classes="section-title" Text="{Binding TrendTitle}" />
-                <charts:BarChart Labels="{Binding MonthLabels}" Series="{Binding FlowSeries}" Height="280" />
+                <charts:BarChart Labels="{Binding MonthLabels}" Series="{Binding FlowSeries}" Stacked="True" Overlays="{Binding FlowOverlays}" Height="300" />
                 <TextBlock Classes="caption" Text="{Binding AverageText}" />
             </StackPanel>
         </Border>

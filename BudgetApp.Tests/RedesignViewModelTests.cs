@@ -108,8 +108,9 @@ public sealed class RedesignViewModelTests : IDisposable
         Assert.Equal(("Loyer", "80,0 %", "tag"), (home.TopCategories[0].Name, Plain(home.TopCategories[0].PercentText), home.TopCategories[0].IconKind));
         Assert.Equal(["juin 26", "juil. 26", "août 26", "sept. 26", "oct. 26", "nov. 26"], home.MonthLabels);
         Assert.Equal(2500.0, home.FlowSeries[0].Values[4]);
-        Assert.Equal(1000.0, home.FlowSeries[1].Values[5]);
-        Assert.Equal("2 500,00 €", Plain(home.FlowSeries[0].ValueTexts[4]));
+        Assert.Equal(-1000.0, home.FlowSeries[1].Values[5]); // les dépenses sont dessinées sous zéro
+        Assert.Equal("+2 500,00 €", Plain(home.FlowSeries[0].ValueTexts[4]));
+        Assert.Equal("Solde du mois", home.FlowOverlays.Single().Name);
     }
 
     [Fact]
@@ -193,7 +194,8 @@ public sealed class RedesignViewModelTests : IDisposable
         Assert.Null(real.Values[7]);
         Assert.Equal(700.0, forecast.Values[8]); // fin décembre
         Assert.Equal(7, page.FlowLabels.Count);
-        Assert.Equal(300.0, page.FlowSeries[1].Values[1]);
+        Assert.Equal(-300.0, page.FlowSeries[1].Values[1]);
+        Assert.Equal(-300.0, page.FlowOverlays.Single().Values[1]); // variation du solde de décembre
     }
 
     [Fact]

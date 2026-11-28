@@ -112,6 +112,27 @@
     </Style>
 
     <!-- Carte : surface avec bordure fine et léger relief. -->
+    <!-- En-tête d'un jour dans une liste d'opérations. -->
+    <Style Selector="Border.day-header">
+        <Setter Property="Background" Value="{DynamicResource NavHoverBrush}" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="12,7" />
+        <Setter Property="Margin" Value="0,0,0,2" />
+    </Style>
+    <!-- Ligne d'opération : légère surbrillance au survol. -->
+    <Style Selector="Border.op-row">
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.12" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Border.op-row:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NavHoverBrush}" />
+    </Style>
+
     <Style Selector="Border.card">
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />

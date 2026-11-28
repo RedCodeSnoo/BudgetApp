@@ -134,6 +134,10 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial IReadOnlyList<OperationRowViewModel> VisibleRows { get; set; } = [];
 
+    /// <summary>Les lignes affichées regroupées par jour (en-tête de date), dans le même ordre (amélioration visuelle du 2026-11-29).</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<OperationDayGroup> VisibleGroups { get; set; } = [];
+
     [ObservableProperty]
     public partial string CountText { get; set; } = string.Empty;
 
@@ -451,6 +455,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
                 match.Operation, _today, _accountNames, _categoryNames, _accountStates, EditAsync, DeleteAsync, match.Part, _splits.ContainsKey(match.Operation.Id),
                 _categoryById) { IsChecked = IsChecked(match.Operation) })
             .ToList();
+        VisibleGroups = OperationDayGroup.From(VisibleRows, _today);
 
         var total = _all.Count;
         IsEmpty = total == 0;
@@ -507,6 +512,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
         _all = [];
         _matching = [];
         VisibleRows = [];
+        VisibleGroups = [];
         CountText = string.Empty;
         LoadError = message;
         HasLoadError = true;

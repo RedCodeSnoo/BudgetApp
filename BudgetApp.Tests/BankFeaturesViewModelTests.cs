@@ -278,7 +278,7 @@ public sealed class BankFeaturesViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Les_economies_budgetaires_montrent_les_economies_sur_douze_mois_et_suivent_une_categorie()
+    public void Les_economies_budgetaires_suivent_la_periode_choisie_et_une_categorie()
     {
         var account = _db.NewAccount("Courant", 100000);
         var food = NewCategory("Courses", color: "green");
@@ -286,29 +286,35 @@ public sealed class BankFeaturesViewModelTests : IDisposable
         var budgets = new BudgetRepository(_db.Database);
         budgets.SetBudget(food.Id, BudgetPeriodKind.Monthly, Money.FromCents(30000), D(2026, 1, 1));
         budgets.SetBudget(fun.Id, BudgetPeriodKind.Monthly, Money.FromCents(10000), D(2026, 1, 1));
-        _db.SaveExpense(account.Id, 35000, food.Id, D(2026, 10, 2)); // octobre : −50,00 sur Courses
-        _db.SaveExpense(account.Id, 20000, food.Id, D(2026, 11, 2)); // novembre : +100,00 sur Courses
-        _db.SaveExpense(account.Id, 2000, fun.Id, D(2026, 11, 3)); // novembre : +80,00 sur Loisirs
+        _db.SaveExpense(account.Id, 35000, food.Id, D(2026, 10, 2)); // octobre : Courses dépasse de 50,00
+        _db.SaveExpense(account.Id, 20000, food.Id, D(2026, 11, 2));
+        _db.SaveExpense(account.Id, 2000, fun.Id, D(2026, 11, 3));
         var page = new BudgetSavingsViewModel(_db.Operations, _db.Accounts, _db.Categories, budgets, new FixedClock(Today));
 
+        // Année 2026, arrêtée à aujourd'hui (4 novembre) : janvier à octobre complets, puis 4 jours de novembre au prorata.
+        page.SelectedKind = page.KindChoices.Single(k => k.Kind == BudgetApp.Core.Reports.ReportPeriodKind.Year);
         Assert.True(page.HasHistory);
-        Assert.Equal(12, page.SavingsLabels.Count);
-        Assert.Equal(("+180,00 €", "Économisé en novembre 2026 (mois en cours)"), (Plain(page.MonthSavedText), page.MonthSavedLabel));
-        // Janvier à septembre : 400,00 € par mois sans dépense ; octobre +50,00 ; novembre +180,00.
-        Assert.Equal("+3 830,00 €", Plain(page.TotalSavedText));
-        Assert.Equal("11 sur 11", page.RespectedMonthsText);
-        Assert.Equal(-50.0 + 100, page.SavingsSeries[0].Values[^2]); // octobre : 400 − 350 = +50 d'économie
-        Assert.Equal(["Courses", "Loisirs"], page.CategorySavings.Select(c => c.Name)); // 3 300,00 − 550,00 puis 1 100,00 − 20,00
-        Assert.Equal(("+1 080,00 €", "11 mois sur 11 dans le budget"), (Plain(page.CategorySavings[1].SavedText), page.CategorySavings[1].RespectedText));
+        Assert.Equal("Vos économies : Année 2026", page.SavingsTitle);
+        Assert.Equal(11, page.SavingsLabels.Count);
+        Assert.Equal("Économisé sur la période (jusqu'à aujourd'hui)", page.TotalSavedLabel);
+        // Budget : 10 × 400,00 + (40,00 + 13,33) = 4 053,33 ; dépensé 570,00.
+        Assert.Equal(("+3 483,33 €", "570,00 € sur 4 053,33 €"), (Plain(page.TotalSavedText), Plain(page.SpentOnBudgetText)));
+        Assert.Equal(("Mois dans le budget", "10 sur 11"), (page.RespectedLabel, page.RespectedText));
+        Assert.Equal(["Courses", "Loisirs"], page.CategorySavings.Select(c => c.Name));
+        Assert.Equal(("+993,33 €", "10 sur 11 mois dans le budget"), (Plain(page.CategorySavings[1].SavedText), page.CategorySavings[1].RespectedText));
 
         page.CategorySavings.Single(c => c.Name == "Courses").SelectCommand.Execute(null);
-
         Assert.Equal(food.Id, page.SelectedCategory!.Id);
         Assert.Equal("Évolution des dépenses : Courses", page.EvolutionTitle);
-        Assert.Equal("+100,00 €", Plain(page.MonthSavedText));
+        Assert.Equal("+2 490,00 €", Plain(page.TotalSavedText));
         Assert.True(page.CategorySavings.Single(c => c.Name == "Courses").IsSelected);
         page.CategorySavings.Single(c => c.Name == "Courses").SelectCommand.Execute(null);
         Assert.Null(page.SelectedCategory!.Id);
+
+        // Mois en cours : une barre par semaine (le 1er novembre seul, puis du 2 au 4).
+        page.SelectedKind = page.KindChoices.Single(k => k.Kind == BudgetApp.Core.Reports.ReportPeriodKind.Month);
+        Assert.Equal(("Semaines dans le budget", "En moyenne par semaine"), (page.RespectedLabel, page.AverageLabel));
+        Assert.Equal(["01/11", "02/11"], page.SavingsLabels);
 
         page.SelectedAccount = page.AccountChoices.Single(c => c.Id == account.Id);
         Assert.False(page.HasHistory);

@@ -142,39 +142,38 @@
         <Border Classes="card" IsVisible="{Binding HasHistory}">
             <StackPanel Spacing="16">
                 <StackPanel Spacing="2">
-                    <TextBlock Classes="section-title" Text="Vos économies" />
+                    <TextBlock Classes="section-title" Text="{Binding SavingsTitle}" />
                     <TextBlock Text="{Binding HistorySummary}" TextWrapping="Wrap" FontSize="15" />
                 </StackPanel>
                 <Grid ColumnDefinitions="1.3*,*,*,*" ColumnSpacing="12">
                     <Border Classes="hero">
                         <StackPanel Spacing="2">
-                            <TextBlock Classes="soft" Text="{Binding MonthSavedLabel}" TextWrapping="Wrap" />
-                            <TextBlock Classes="kpi" FontSize="28" Text="{Binding MonthSavedText}" />
+                            <TextBlock Classes="soft" Text="{Binding TotalSavedLabel}" TextWrapping="Wrap" />
+                            <TextBlock Classes="kpi" FontSize="28" Text="{Binding TotalSavedText}" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="1" Classes="card" Padding="16,14">
                         <StackPanel Spacing="2">
-                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding TotalSavedLabel}" />
-                            <TextBlock Text="{Binding TotalSavedText}" FontWeight="Bold" FontSize="22" Classes.positive="{Binding !IsTotalSavedNegative}" Classes.negative="{Binding IsTotalSavedNegative}" />
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Dépensé sur budget" />
+                            <TextBlock Text="{Binding SpentOnBudgetText}" FontWeight="Bold" FontSize="16" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="2" Classes="card" Padding="16,14">
                         <StackPanel Spacing="2">
-                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Mois dans le budget" />
-                            <TextBlock Text="{Binding RespectedMonthsText}" FontWeight="Bold" FontSize="22" />
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding RespectedLabel}" />
+                            <TextBlock Text="{Binding RespectedText}" FontWeight="Bold" FontSize="22" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="3" Classes="card" Padding="16,14">
                         <StackPanel Spacing="2">
-                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="En moyenne par mois" />
+                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding AverageLabel}" />
                             <TextBlock Text="{Binding AverageSavedText}" FontWeight="Bold" FontSize="22" />
                         </StackPanel>
                     </Border>
                 </Grid>
                 <charts:BarChart Labels="{Binding SavingsLabels}" Series="{Binding SavingsSeries}" Stacked="True" Overlays="{Binding SavingsOverlays}"
                                  TotalTexts="{Binding SavingsTotals}" Height="280" />
-                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
-                           Text="Chaque mois : vos budgets moins ce que les catégories budgétées ont réellement dépensé. Vert : vous êtes resté sous le budget ; rouge : vous l'avez dépassé. La courbe additionne les mois. Les catégories sans budget ne comptent pas, ni les reports de budget (un reste reporté serait sinon compté deux fois) : le détail du mois, plus bas, peut donc différer un peu." />
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" Text="{Binding SavingsCaption}" />
             </StackPanel>
         </Border>
         <Border Classes="card" IsVisible="{Binding !HasHistory}">
@@ -185,9 +184,9 @@
         <Border Classes="card" IsVisible="{Binding HasHistory}">
             <StackPanel Spacing="8">
                 <StackPanel Spacing="2">
-                    <TextBlock Classes="section-title" Text="Par catégorie, sur douze mois" />
+                    <TextBlock Classes="section-title" Text="{Binding CategorySavingsTitle}" />
                     <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
-                               Text="De la catégorie qui vous fait le plus économiser à celle qui dépasse le plus. Cliquez sur une catégorie pour suivre son évolution ; cliquez à nouveau pour revenir à toutes." />
+                               Text="De la catégorie qui vous fait le plus économiser à celle qui dépasse le plus, sur la période choisie en haut. Cliquez sur une catégorie pour suivre son évolution ; cliquez à nouveau pour revenir à toutes." />
                 </StackPanel>
                 <ItemsControl ItemsSource="{Binding CategorySavings}" ItemTemplate="{StaticResource CategorySavingsTemplate}" />
             </StackPanel>

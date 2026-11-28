@@ -10,6 +10,17 @@ public sealed record SavingsMonth(DatePeriod Month, Money Budget, Money Spent, M
     public bool IsRespected => HasBudget && Saved.Sign >= 0;
 }
 
+/// <summary>Découpage d'une période pour le graphique des économies : par jour, par semaine ou par mois.</summary>
+public enum SavingsSliceUnit
+{
+    Day,
+    Week,
+    Month,
+}
+
+/// <summary>Les tranches d'une période (bornées à la période et à aujourd'hui) et leur unité.</summary>
+public sealed record SavingsSlices(IReadOnlyList<DatePeriod> Slices, SavingsSliceUnit Unit, bool IsCutAtToday);
+
 /// <summary>Économies d'une catégorie sur plusieurs mois : budget, dépenses, économie, mois avec budget et mois où il a été respecté.</summary>
 public sealed record CategorySavings(long CategoryId, Money Budget, Money Spent, Money Saved, int MonthsWithBudget, int MonthsRespected);
 
@@ -50,6 +61,20 @@ public static class BudgetSavings
         return result;
     }
 
+    /// <summary>Budget et dépenses additionnés sur toutes les tranches.</summary>
+    public static (Money Budget, Money Spent) Totals(IEnumerable<SavingsMonth> months)
+    {
+        ArgumentNullException.ThrowIfNull(months);
+        Int128 budget = 0, spent = 0;
+        foreach (var month in months)
+        {
+            budget += month.Budget.Cents;
+            spent += month.Spent.Cents;
+        }
+
+        return (ToMoney(budget), ToMoney(spent));
+    }
+
     /// <summary>Économies par catégorie sur les mois donnés, de la plus grosse économie au plus gros dépassement.</summary>
     public static IReadOnlyList<CategorySavings> ByCategory(IReadOnlyList<Budget> budgets, IReadOnlyList<SpendingLine> lines, IReadOnlyList<DatePeriod> months)
     {
@@ -78,6 +103,45 @@ public static class BudgetSavings
         }
 
         return result.OrderByDescending(c => c.Saved.Cents).ThenBy(c => c.CategoryId).ToList();
+    }
+
+    /// <summary>
+    /// Découpe la période choisie pour suivre les économies (demande de l'utilisateur du 2026-11-29 : la section suit la période de la page).
+    /// Semaine → jours ; mois → semaines du lundi au dimanche ; année → mois ; période personnalisée → mois à partir de 62 jours, sinon semaines.
+    /// Les tranches sont coupées aux bornes de la période et s'arrêtent à aujourd'hui : un budget de jours pas encore passés ne compte pas comme
+    /// économisé (le budget d'une tranche incomplète est compté au prorata de ses jours). Aucune tranche si la période commence après aujourd'hui.
+    /// </summary>
+    public static SavingsSlices Slice(ReportPeriodKind kind, DatePeriod period, DateOnly today)
+    {
+        var unit = kind switch
+        {
+            ReportPeriodKind.Week => SavingsSliceUnit.Day,
+            ReportPeriodKind.Month => SavingsSliceUnit.Week,
+            ReportPeriodKind.Year => SavingsSliceUnit.Month,
+            _ => period.DayCount >= 62 ? SavingsSliceUnit.Month : SavingsSliceUnit.Week,
+        };
+        if (period.Start > today)
+            return new SavingsSlices([], unit, false);
+
+        var end = period.End < today ? period.End : today;
+        var slices = new List<DatePeriod>();
+        var day = period.Start;
+        while (day <= end)
+        {
+            var whole = unit switch
+            {
+                SavingsSliceUnit.Day => new DatePeriod(day, day),
+                SavingsSliceUnit.Week => CalendarPeriods.WeekContaining(day),
+                _ => CalendarPeriods.MonthContaining(day),
+            };
+            var sliceEnd = whole.End < end ? whole.End : end;
+            slices.Add(new DatePeriod(day, sliceEnd));
+            if (sliceEnd == DateOnly.MaxValue)
+                break;
+            day = sliceEnd.AddDays(1);
+        }
+
+        return new SavingsSlices(slices, unit, end < period.End);
     }
 
     /// <summary>Les <paramref name="count"/> mois civils qui se terminent par le mois contenant <paramref name="lastDate"/>, du plus ancien au plus récent.</summary>

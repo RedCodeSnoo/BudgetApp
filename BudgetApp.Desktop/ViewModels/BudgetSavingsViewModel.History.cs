@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using BudgetApp.Core.Budgets;
 using BudgetApp.Core.Monetary;
@@ -11,12 +12,14 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace BudgetApp.Desktop.ViewModels;
 
-/// <summary>Une catégorie du classement des économies sur douze mois ; un clic la choisit comme filtre de la page.</summary>
+/// <summary>Une catégorie du classement des économies sur la période ; un clic la choisit comme filtre de la page.</summary>
 public sealed partial class CategorySavingsItem
 {
     private readonly Action<CategorySavingsItem> _select;
 
-    public CategorySavingsItem(long categoryId, string name, string colorKey, string iconKind, CategorySavings savings, bool isSelected, Action<CategorySavingsItem> select)
+    public CategorySavingsItem(
+        long categoryId, string name, string colorKey, string iconKind, CategorySavings savings, bool isSelected, string unitSingular, string unitPlural,
+        Action<CategorySavingsItem> select)
     {
         CategoryId = categoryId;
         Name = name;
@@ -25,10 +28,10 @@ public sealed partial class CategorySavingsItem
         IsSelected = isSelected;
         _select = select;
         IsOver = savings.Saved.Sign < 0;
-        SavedText = (savings.Saved.Sign > 0 ? "+" : savings.Saved.Sign < 0 ? "−" : string.Empty) + MoneyFormatter.Format(savings.Saved.Sign < 0 ? -savings.Saved : savings.Saved);
+        SavedText = BudgetSavingsViewModel.SignedAmount(savings.Saved);
         SavedCaption = IsOver ? "dépassé" : "économisé";
         DetailText = $"{MoneyFormatter.Format(savings.Spent)} dépensés sur {MoneyFormatter.Format(savings.Budget)} de budget";
-        RespectedText = $"{savings.MonthsRespected} mois sur {savings.MonthsWithBudget} dans le budget";
+        RespectedText = $"{savings.MonthsRespected} sur {savings.MonthsWithBudget} {(savings.MonthsWithBudget > 1 ? unitPlural : unitSingular)} dans le budget";
         var status = BudgetRules.Evaluate(savings.Budget, savings.Spent);
         Progress = status.PercentTenths is { } tenths ? Math.Clamp(tenths / 10.0, 0, 100) : (IsOver ? 100 : 0);
         IsWarn = !IsOver && status.PercentTenths is >= 900;
@@ -66,13 +69,13 @@ public sealed partial class CategorySavingsItem
 }
 
 /// <summary>
-/// Historique des économies (demande de l'utilisateur du 2026-11-29) : sur les douze mois qui finissent par la période affichée, combien a été
-/// économisé (budget − dépenses des catégories budgétées) chaque mois, le cumul, et le classement des catégories. Les calculs viennent de
-/// <see cref="BudgetSavings"/> (Core).
+/// Économies sur la période choisie en haut de la page (demande de l'utilisateur du 2026-11-29) : total économisé (budget − dépenses des catégories
+/// budgétées), tranches dans le budget, moyenne, barres par jour, semaine ou mois avec le cumul, et classement des catégories. La période est
+/// arrêtée à aujourd'hui. Les calculs viennent de <see cref="BudgetSavings"/> (Core).
 /// </summary>
 public partial class BudgetSavingsViewModel
 {
-    public const int HistoryMonths = 12;
+    private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
 
     [ObservableProperty]
     public partial bool HasHistory { get; set; }
@@ -81,13 +84,10 @@ public partial class BudgetSavingsViewModel
     public partial string HistoryNote { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial string MonthSavedLabel { get; set; } = string.Empty;
+    public partial string SavingsTitle { get; set; } = "Vos économies";
 
     [ObservableProperty]
-    public partial string MonthSavedText { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial bool IsMonthSavedNegative { get; set; }
+    public partial string CategorySavingsTitle { get; set; } = "Par catégorie";
 
     [ObservableProperty]
     public partial string TotalSavedLabel { get; set; } = string.Empty;
@@ -99,13 +99,25 @@ public partial class BudgetSavingsViewModel
     public partial bool IsTotalSavedNegative { get; set; }
 
     [ObservableProperty]
-    public partial string RespectedMonthsText { get; set; } = string.Empty;
+    public partial string RespectedLabel { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string RespectedText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string AverageLabel { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string AverageSavedText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string SpentOnBudgetText { get; set; } = string.Empty;
+
+    [ObservableProperty]
     public partial string HistorySummary { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SavingsCaption { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial IReadOnlyList<string> SavingsLabels { get; set; } = [];
@@ -125,80 +137,100 @@ public partial class BudgetSavingsViewModel
     [ObservableProperty]
     public partial string EvolutionTitle { get; set; } = "Évolution des dépenses par catégorie";
 
-    private void BuildHistory(DatePeriod period, long? categoryId, long? accountId)
+    internal static string SignedAmount(Money amount) =>
+        (amount.Sign > 0 ? "+" : amount.Sign < 0 ? "−" : string.Empty) + MoneyFormatter.Format(amount.Sign < 0 ? -amount : amount);
+
+    private void ClearHistory(string note)
+    {
+        HasHistory = false;
+        HistoryNote = note;
+        CategorySavings = [];
+    }
+
+    private void BuildHistory(ReportPeriodKind kind, DatePeriod period, long? categoryId, long? accountId)
     {
         var categories = _categoryList.ToDictionary(c => c.Id);
         EvolutionTitle = categoryId is { } selected
             ? $"Évolution des dépenses : {CategoryLooks.Name(selected, categories)}"
             : "Évolution des dépenses par catégorie";
+        SavingsTitle = $"Vos économies : {PeriodText}";
+        CategorySavingsTitle = $"Par catégorie : {PeriodText}";
 
         if (accountId is not null)
         {
-            HasHistory = false;
-            HistoryNote = "Les économies se calculent par rapport aux budgets, qui couvrent tous les comptes : choisissez « Tous les comptes » pour les voir.";
-            CategorySavings = [];
+            ClearHistory("Les économies se calculent par rapport aux budgets, qui couvrent tous les comptes : choisissez « Tous les comptes » pour les voir.");
             return;
         }
 
         var today = Today();
-        var last = period.End < today ? period.End : today;
-        var months = BudgetSavings.MonthsEndingWith(last, HistoryMonths);
-        var history = BudgetSavings.ByMonth(_budgetList, _lines, months, categoryId);
-        var withBudget = history.Where(m => m.HasBudget).ToList();
-        if (withBudget.Count == 0)
+        var cut = BudgetSavings.Slice(kind, period, today);
+        if (cut.Slices.Count == 0)
         {
-            HasHistory = false;
-            HistoryNote = categoryId is null
-                ? "Aucun budget sur ces douze mois : définissez des budgets (page Budgets) pour suivre vos économies."
-                : "Cette catégorie n'a pas de budget sur ces douze mois : ses économies ne peuvent pas être calculées.";
-            CategorySavings = [];
+            ClearHistory("Cette période n'a pas encore commencé : il n'y a pas encore d'économies à mesurer.");
             return;
         }
 
+        var history = BudgetSavings.ByMonth(_budgetList, _lines, cut.Slices, categoryId);
+        var withBudget = history.Where(m => m.HasBudget).ToList();
+        if (withBudget.Count == 0)
+        {
+            ClearHistory(categoryId is null
+                ? "Aucun budget sur cette période : définissez des budgets (page Budgets) pour suivre vos économies."
+                : "Cette catégorie n'a pas de budget sur cette période : ses économies ne peuvent pas être calculées.");
+            return;
+        }
+
+        var (singular, plural, label) = cut.Unit switch
+        {
+            SavingsSliceUnit.Day => ("jour", "jours", (Func<DatePeriod, string>)(p => p.Start.ToString("ddd d", French))),
+            SavingsSliceUnit.Week => ("semaine", "semaines", p => p.Start.ToString("dd/MM", French)),
+            _ => ("mois", "mois", p => FrenchDate.ShortMonth(p.Start)),
+        };
+
         HasHistory = true;
         HistoryNote = string.Empty;
-        var current = history[^1];
-        var monthName = FrenchDate.MonthYear(current.Month.Start);
-        var partial = current.Month.End > today ? " (mois en cours)" : string.Empty;
-        MonthSavedLabel = current.Saved.Sign < 0 ? $"Dépassé en {monthName}{partial}" : $"Économisé en {monthName}{partial}";
-        MonthSavedText = Signed(current.Saved);
-        IsMonthSavedNegative = current.Saved.Sign < 0;
-        TotalSavedLabel = history[^1].Cumulative.Sign < 0 ? $"Dépassé sur {HistoryMonths} mois" : $"Économisé sur {HistoryMonths} mois";
-        TotalSavedText = Signed(history[^1].Cumulative);
-        IsTotalSavedNegative = history[^1].Cumulative.Sign < 0;
-        var respected = withBudget.Count(m => m.IsRespected);
-        RespectedMonthsText = $"{respected} sur {withBudget.Count}";
-        var average = Money.FromCents((long)RoundedDivision.Divide(withBudget.Aggregate((Int128)0, (sum, m) => sum + m.Saved.Cents), withBudget.Count));
-        AverageSavedText = Signed(average);
-        var first = FrenchDate.MonthYear(months[0].Start);
-        HistorySummary = history[^1].Cumulative.Sign >= 0
-            ? $"Depuis {first}, vous avez dépensé {MoneyFormatter.Format(history[^1].Cumulative)} de moins que vos budgets, soit {MoneyFormatter.Format(average)} par mois en moyenne."
-            : $"Depuis {first}, vous avez dépensé {MoneyFormatter.Format(-history[^1].Cumulative)} de plus que vos budgets.";
+        var total = history[^1].Cumulative;
+        var untilToday = cut.IsCutAtToday ? " (jusqu'à aujourd'hui)" : string.Empty;
+        TotalSavedLabel = (total.Sign < 0 ? "Dépassé sur la période" : "Économisé sur la période") + untilToday;
+        TotalSavedText = SignedAmount(total);
+        IsTotalSavedNegative = total.Sign < 0;
+        RespectedLabel = $"{char.ToUpperInvariant(plural[0])}{plural[1..]} dans le budget";
+        RespectedText = $"{withBudget.Count(m => m.IsRespected)} sur {withBudget.Count}";
+        AverageLabel = $"En moyenne par {singular}";
+        AverageSavedText = SignedAmount(Money.FromCents((long)RoundedDivision.Divide(withBudget.Aggregate((Int128)0, (sum, m) => sum + m.Saved.Cents), withBudget.Count)));
+        var totals = BudgetSavings.Totals(history);
+        SpentOnBudgetText = $"{MoneyFormatter.Format(totals.Spent)} sur {MoneyFormatter.Format(totals.Budget)}";
+        HistorySummary = total.Sign >= 0
+            ? $"Sur cette période{untilToday}, vous avez dépensé {MoneyFormatter.Format(total)} de moins que vos budgets."
+            : $"Sur cette période{untilToday}, vous avez dépensé {MoneyFormatter.Format(-total)} de plus que vos budgets.";
+        SavingsCaption = $"Une barre par {singular} : vos budgets (au prorata des jours pour une tranche incomplète) moins ce que les catégories budgétées ont réellement dépensé. "
+            + "Vert : sous le budget ; rouge : dépassé. La courbe additionne les barres. Les catégories sans budget et les reports de budget ne comptent pas.";
 
         // Barres vertes au-dessus de zéro (économie), rouges en dessous (dépassement), courbe du cumul.
-        SavingsLabels = history.Select(m => FrenchDate.ShortMonth(m.Month.Start)).ToList();
+        SavingsLabels = history.Select(m => label(m.Month)).ToList();
         SavingsSeries =
         [
             new ChartSeries("Économisé", "IncomeBrush", history.Select(m => m.HasBudget && m.Saved.Sign > 0 ? (double?)m.Saved.Cents / 100 : 0).ToList(),
-                history.Select(m => Signed(m.Saved)).ToList()),
+                history.Select(m => SignedAmount(m.Saved)).ToList()),
             new ChartSeries("Dépassé", "ExpenseBrush", history.Select(m => m.HasBudget && m.Saved.Sign < 0 ? (double?)m.Saved.Cents / 100 : 0).ToList(),
-                history.Select(m => Signed(m.Saved)).ToList()),
+                history.Select(m => SignedAmount(m.Saved)).ToList()),
         ];
         SavingsOverlays =
         [
             new ChartSeries("Cumul des économies", "AccentBrush", history.Select(m => (double?)m.Cumulative.Cents / 100).ToList(),
-                history.Select(m => Signed(m.Cumulative)).ToList()),
+                history.Select(m => SignedAmount(m.Cumulative)).ToList()),
         ];
         SavingsTotals = history
-            .Select(m => m.HasBudget ? $"{MoneyFormatter.Format(m.Spent)} dépensés sur {MoneyFormatter.Format(m.Budget)}" : "aucun budget ce mois-là")
+            .Select(m => m.HasBudget ? $"{MoneyFormatter.Format(m.Spent)} dépensés sur {MoneyFormatter.Format(m.Budget)}" : "aucun budget")
             .ToList();
 
-        CategorySavings = BudgetSavings.ByCategory(_budgetList, _lines, months)
+        CategorySavings = BudgetSavings.ByCategory(_budgetList, _lines, cut.Slices)
             .Where(c => categories.ContainsKey(c.CategoryId))
             .Select(c =>
             {
                 var look = CategoryLooks.For(c.CategoryId, categories);
-                return new CategorySavingsItem(c.CategoryId, CategoryLooks.Name(c.CategoryId, categories), look.ColorKey, look.IconKind, c, c.CategoryId == categoryId, SelectCategory);
+                return new CategorySavingsItem(c.CategoryId, CategoryLooks.Name(c.CategoryId, categories), look.ColorKey, look.IconKind, c,
+                    c.CategoryId == categoryId, singular, plural, SelectCategory);
             })
             .ToList();
     }

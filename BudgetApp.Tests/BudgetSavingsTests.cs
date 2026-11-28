@@ -91,6 +91,58 @@ public class BudgetSavingsTests
     }
 
     [Fact]
+    public void Une_annee_se_decoupe_en_mois_jusqu_a_aujourd_hui()
+    {
+        var year = new DatePeriod(D(2026, 1, 1), D(2026, 12, 31));
+
+        var slices = BudgetSavings.Slice(ReportPeriodKind.Year, year, D(2026, 11, 20));
+
+        Assert.Equal(SavingsSliceUnit.Month, slices.Unit);
+        Assert.True(slices.IsCutAtToday);
+        Assert.Equal(11, slices.Slices.Count);
+        Assert.Equal(new DatePeriod(D(2026, 11, 1), D(2026, 11, 20)), slices.Slices[^1]); // novembre coupé à aujourd'hui
+        Assert.False(BudgetSavings.Slice(ReportPeriodKind.Year, new DatePeriod(D(2025, 1, 1), D(2025, 12, 31)), D(2026, 11, 20)).IsCutAtToday);
+    }
+
+    [Fact]
+    public void Un_mois_se_decoupe_en_semaines_coupees_au_mois_et_une_semaine_en_jours()
+    {
+        var november = BudgetSavings.Slice(ReportPeriodKind.Month, CalendarPeriods.MonthContaining(D(2026, 11, 1)), D(2026, 12, 15));
+        var week = BudgetSavings.Slice(ReportPeriodKind.Week, CalendarPeriods.WeekContaining(D(2026, 11, 18)), D(2026, 12, 15));
+
+        // Novembre 2026 commence un dimanche : 1er, puis 2–8, 9–15, 16–22, 23–29, 30.
+        Assert.Equal([(D(2026, 11, 1), D(2026, 11, 1)), (D(2026, 11, 2), D(2026, 11, 8)), (D(2026, 11, 9), D(2026, 11, 15)), (D(2026, 11, 16), D(2026, 11, 22)),
+                (D(2026, 11, 23), D(2026, 11, 29)), (D(2026, 11, 30), D(2026, 11, 30))],
+            november.Slices.Select(s => (s.Start, s.End)));
+        Assert.Equal((SavingsSliceUnit.Day, 7), (week.Unit, week.Slices.Count));
+    }
+
+    [Fact]
+    public void Une_periode_libre_longue_se_decoupe_en_mois_courte_en_semaines_future_en_rien()
+    {
+        var longOne = BudgetSavings.Slice(ReportPeriodKind.Custom, new DatePeriod(D(2026, 1, 15), D(2026, 6, 10)), D(2026, 12, 1));
+        var shortOne = BudgetSavings.Slice(ReportPeriodKind.Custom, new DatePeriod(D(2026, 3, 1), D(2026, 3, 31)), D(2026, 12, 1));
+        var future = BudgetSavings.Slice(ReportPeriodKind.Custom, new DatePeriod(D(2027, 1, 1), D(2027, 3, 1)), D(2026, 12, 1));
+
+        Assert.Equal((SavingsSliceUnit.Month, 6, D(2026, 1, 15), D(2026, 6, 10)), (longOne.Unit, longOne.Slices.Count, longOne.Slices[0].Start, longOne.Slices[^1].End));
+        Assert.Equal(SavingsSliceUnit.Week, shortOne.Unit);
+        Assert.Empty(future.Slices);
+    }
+
+    [Fact]
+    public void Une_tranche_incomplete_compte_son_budget_au_prorata()
+    {
+        var budgets = new[] { Monthly(10, 30000, D(2026, 1, 1)) };
+
+        var slices = BudgetSavings.Slice(ReportPeriodKind.Month, CalendarPeriods.MonthContaining(D(2026, 11, 1)), D(2026, 11, 15)).Slices;
+        var savings = BudgetSavings.ByMonth(budgets, [L(D(2026, 11, 3), 10, 5000)], slices);
+
+        // Trois tranches jusqu'au 15 : 1 jour, 7 jours, 7 jours → 15 jours sur 30, soit 150,00 € de budget.
+        Assert.Equal(15000, savings.Sum(s => s.Budget.Cents));
+        Assert.Equal(10000, savings[^1].Cumulative.Cents);
+    }
+
+    [Fact]
     public void Les_mois_se_suivent_en_finissant_par_le_mois_choisi()
     {
         var months = BudgetSavings.MonthsEndingWith(D(2027, 2, 10), 4);

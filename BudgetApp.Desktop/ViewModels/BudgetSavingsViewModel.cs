@@ -317,7 +317,7 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
             .ToList();
         HasEvolution = Evolution.Count > 0;
         BuildEvolutionChart(kind, byCategory);
-        BuildHistory(period, categoryId, accountId);
+        BuildHistory(kind, period, categoryId, accountId);
     }
 
     // Barres empilées par catégorie (couleur et nom de chaque catégorie), courbe du budget disponible, moyenne en pointillés.
@@ -394,6 +394,7 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
 
     private void ShowMessage(string message)
     {
+        ClearHistory("Choisissez une période valide pour voir vos économies.");
         Message = message;
         HasMessage = true;
     }

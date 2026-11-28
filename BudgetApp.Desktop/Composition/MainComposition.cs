@@ -22,7 +22,7 @@ using BudgetApp.Infrastructure.Settings;
 namespace BudgetApp.Desktop.Composition;
 
 /// <summary>Ce que la composition rend à l'application : la page principale et le dépôt des séries (génération des occurrences).</summary>
-public sealed record MainComposed(MainViewModel Main, SeriesRepository Series, DialogService Dialogs);
+public sealed record MainComposed(MainViewModel Main, SeriesRepository Series, DialogService Dialogs, UpdatesViewModel Updates);
 
 /// <summary>
 /// Assemble toutes les pages de l'application sur une base ouverte : dépôts, ViewModels et fenêtres de dialogue. Utilisé par <see cref="App"/> au
@@ -135,7 +135,7 @@ public static class MainComposition
         accounts.Refresh();
         savings.Refresh();
         home.EnvelopeSource = () => envelopeRepository.GetData().Envelopes;
-        // Calendrier jour par jour (demande de l'utilisateur du 2026-11-29) ; son détail s'ouvre par-dessus l'application.
+        // Calendrier jour par jour (demande de l'utilisateur du 2026-11-28) ; son détail s'ouvre par-dessus l'application.
         var calendar = new CalendarViewModel(repository, operationRepository, seriesRepository, categoryRepository, clock);
         var pages = new MainPages(
             Dashboard: home,
@@ -175,16 +175,31 @@ public static class MainComposition
             },
             new ExportService(database),
             dialogs.PickSaveFileAsync);
+        // Mises à jour (décision de l'utilisateur du 2026-11-28) : seule connexion réseau, vers les versions publiées sur GitHub.
+        var version = typeof(App).Assembly.GetName().Version ?? new Version(1, 0, 0);
+        var checker = new BudgetApp.Infrastructure.Updates.UpdateChecker(BudgetApp.Infrastructure.Updates.UpdateChecker.CreateHttpClient(), version);
+        var updates = new UpdatesViewModel(
+            version.ToString(3),
+            () => checker.CheckAsync(),
+            release => checker.DownloadAsync(release, Path.Combine(Path.GetTempPath(), "BudgetApp-mise-a-jour")),
+            file =>
+            {
+                BudgetApp.Infrastructure.Updates.UpdateInstaller.Start(file, Environment.ProcessPath!, Environment.ProcessId);
+                (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+            },
+            UpdatesViewModel.OpenInBrowser,
+            BudgetApp.Infrastructure.Updates.UpdateInstaller.CanInstallInPlace);
         settingsPage = new SettingsViewModel(settings.IsDarkTheme, dark =>
         {
             applyTheme(dark);
             settings.IsDarkTheme = dark;
             saveSettings();
-        }, data);
+        }, data, updates);
         main = new MainViewModel(settings, saveSettings, accounts, categories, operations, pages, settingsPage);
         calendar.ShowOverlay = main.ShowOverlay;
         calendar.CloseOverlay = () => main.CloseOverlayCommand.Execute(null);
-        return new MainComposed(main, seriesRepository, dialogs);
+        updates.UpdateFound += found => main.ShowUpdateBanner(found.LatestVersionText);
+        return new MainComposed(main, seriesRepository, dialogs, updates);
     }
 
     // Prochaines occurrences des séries pour le tableau de bord (30 jours, comme les opérations prévues).

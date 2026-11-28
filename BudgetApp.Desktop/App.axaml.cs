@@ -109,6 +109,9 @@ public partial class App : Application
                 TrySave(store, settings);
             };
 
+            // Recherche d'une nouvelle version au démarrage, sans bloquer l'affichage ; un échec (pas de connexion) reste silencieux.
+            window.Opened += async (_, _) => await composed.Updates.CheckAsync();
+
             desktop.MainWindow = window;
         }
 

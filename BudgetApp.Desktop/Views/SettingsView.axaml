@@ -22,6 +22,48 @@
             </StackPanel>
         </Border>
 
+        <!-- Mises à jour : recherche sur GitHub au démarrage et à la demande, installation en un clic pour l'application publiée. -->
+        <Border Classes="card" IsVisible="{Binding HasUpdates}">
+            <StackPanel Spacing="12" DataContext="{Binding Updates}" x:DataType="vm:UpdatesViewModel">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="section-title" Text="Mises à jour" />
+                    <TextBlock Classes="secondary" TextWrapping="Wrap"
+                               Text="BudgetApp vérifie au démarrage s'il existe une nouvelle version sur GitHub. C'est sa seule connexion à Internet : aucune de vos données n'est envoyée." />
+                </StackPanel>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Spacing="2">
+                        <TextBlock>
+                            <Run Text="Version installée : " FontWeight="SemiBold" />
+                            <Run Text="{Binding CurrentVersionText}" />
+                        </TextBlock>
+                        <TextBlock Classes="secondary" Text="{Binding StatusText}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="Rechercher une mise à jour" Command="{Binding CheckCommand}" IsEnabled="{Binding !IsBusy}" VerticalAlignment="Top" />
+                </Grid>
+                <Border IsVisible="{Binding IsAvailable}" Padding="14,12" CornerRadius="12" Background="{DynamicResource AccentSoftBrush}">
+                    <StackPanel Spacing="8">
+                        <TextBlock FontWeight="SemiBold">
+                            <Run Text="Nouvelle version : " />
+                            <Run Text="{Binding LatestVersionText}" />
+                        </TextBlock>
+                        <TextBlock Text="{Binding ReleaseNotes}" IsVisible="{Binding HasNotes}" TextWrapping="Wrap" MaxHeight="220" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Classes="accent" Content="Installer maintenant" Command="{Binding InstallCommand}" IsVisible="{Binding CanInstall}" IsEnabled="{Binding !IsBusy}" />
+                            <Button Content="Voir la page de la version" Command="{Binding OpenPageCommand}" />
+                        </StackPanel>
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" IsVisible="{Binding CanInstall}"
+                                   Text="BudgetApp télécharge la nouvelle version, vérifie qu'elle est intacte, se ferme et se relance à jour. Vos données ne sont pas touchées." />
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" IsVisible="{Binding ShowPageOnly}"
+                                   Text="Téléchargez BudgetApp.exe depuis la page de la version, puis remplacez l'ancien fichier (ou relancez scripts\install.ps1)." />
+                    </StackPanel>
+                </Border>
+                <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}">
+                    <Run Text="Versions publiées : " />
+                    <Run Text="{Binding RepositoryText}" />
+                </TextBlock>
+            </StackPanel>
+        </Border>
+
         <Border Classes="card" IsVisible="{Binding HasData}">
             <StackPanel Spacing="14" DataContext="{Binding Data}" x:DataType="vm:DataManagementViewModel">
                 <StackPanel Spacing="4">

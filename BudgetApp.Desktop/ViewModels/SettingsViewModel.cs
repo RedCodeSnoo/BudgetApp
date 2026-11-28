@@ -8,9 +8,10 @@ public partial class SettingsViewModel : ViewModelBase
 {
     private readonly Action<bool>? _onDarkThemeChanged;
 
-    public SettingsViewModel(bool isDark, Action<bool> onDarkThemeChanged, DataManagementViewModel? data = null)
+    public SettingsViewModel(bool isDark, Action<bool> onDarkThemeChanged, DataManagementViewModel? data = null, UpdatesViewModel? updates = null)
     {
         Data = data;
+        Updates = updates;
         // État initial (par exemple le thème mémorisé) : il est déjà appliqué, donc rien à notifier ici.
         IsDark = isDark;
         _onDarkThemeChanged = onDarkThemeChanged;
@@ -20,6 +21,11 @@ public partial class SettingsViewModel : ViewModelBase
     public DataManagementViewModel? Data { get; }
 
     public bool HasData => Data is not null;
+
+    /// <summary>Section « Mises à jour » ; <c>null</c> pour l'aperçu du concepteur.</summary>
+    public UpdatesViewModel? Updates { get; }
+
+    public bool HasUpdates => Updates is not null;
 
     [ObservableProperty]
     public partial bool IsDark { get; set; }

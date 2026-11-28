@@ -104,6 +104,26 @@ public partial class MainViewModel : ViewModelBase
 
     public void ShowOverlay(ViewModelBase content) => Overlay = content;
 
+    /// <summary>Bandeau « nouvelle version disponible », affiché quand la recherche de mises à jour en trouve une.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUpdateBanner))]
+    public partial string UpdateBannerText { get; set; } = string.Empty;
+
+    public bool HasUpdateBanner => UpdateBannerText.Length > 0;
+
+    public void ShowUpdateBanner(string version) =>
+        UpdateBannerText = $"La version {version} de BudgetApp est disponible.";
+
+    [RelayCommand]
+    private void OpenUpdates()
+    {
+        UpdateBannerText = string.Empty;
+        Select(Items[^1]);
+    }
+
+    [RelayCommand]
+    private void DismissUpdateBanner() => UpdateBannerText = string.Empty;
+
     [RelayCommand]
     private void CloseOverlay() => Overlay = null;
 

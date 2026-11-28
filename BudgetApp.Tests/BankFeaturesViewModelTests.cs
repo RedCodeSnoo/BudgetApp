@@ -301,7 +301,10 @@ public sealed class BankFeaturesViewModelTests : IDisposable
         Assert.Equal(("+3 483,33 €", "570,00 € sur 4 053,33 €"), (Plain(page.TotalSavedText), Plain(page.SpentOnBudgetText)));
         Assert.Equal(("Mois dans le budget", "10 sur 11"), (page.RespectedLabel, page.RespectedText));
         Assert.Equal(["Courses", "Loisirs"], page.CategorySavings.Select(c => c.Name));
-        Assert.Equal(("+993,33 €", "10 sur 11 mois dans le budget"), (Plain(page.CategorySavings[1].SavedText), page.CategorySavings[1].RespectedText));
+        // Le classement et le détail de la période donnent le même chiffre pour une même catégorie (même budget, même période).
+        foreach (var item in page.CategorySavings)
+            Assert.Equal(item.SavedText, page.Rows.Single(r => r.Name == item.Name).DifferenceText);
+        Assert.Equal(("+993,33 €", "dans le budget 10 mois sur 11, dépassé 1"), (Plain(page.CategorySavings[1].SavedText), page.CategorySavings[1].RespectedText));
 
         page.CategorySavings.Single(c => c.Name == "Courses").SelectCommand.Execute(null);
         Assert.Equal(food.Id, page.SelectedCategory!.Id);

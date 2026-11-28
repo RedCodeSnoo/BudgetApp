@@ -96,6 +96,23 @@ public class BankFeaturesTests
         Assert.Equal(RoundedDivision.Divide(summary.PerYear.Cents, 12), summary.PerMonth.Cents);
     }
 
+    [Fact]
+    public void Les_prochaines_echeances_se_calculent_sans_parcourir_l_avenir_entier_et_suivent_la_meme_regle()
+    {
+        var monthly = S(1, OperationType.Expense, 1000, D(2020, 1, 31));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var next = SeriesRules.NextOccurrences(monthly, Today, 3, false);
+        watch.Stop();
+
+        Assert.Equal([D(2026, 11, 30), D(2026, 12, 31), D(2027, 1, 31)], next);
+        Assert.Equal(SeriesRules.Upcoming(monthly, Today, D(2027, 2, 1), false), next);
+        Assert.True(watch.ElapsedMilliseconds < 200);
+        Assert.Empty(SeriesRules.NextOccurrences(monthly with { State = SeriesState.Suspended }, Today, 3, false));
+        Assert.Empty(SeriesRules.NextOccurrences(monthly, Today, 3, accountArchived: true));
+        Assert.Equal([D(2027, 3, 31)], SeriesRules.NextOccurrences(monthly with { ResumeFrom = D(2027, 3, 1) }, Today, 1, false));
+        Assert.Equal([D(2026, 11, 30)], SeriesRules.NextOccurrences(monthly with { EndDate = D(2026, 12, 15) }, Today, 5, false));
+    }
+
     // ----- Objectifs d'épargne -----
 
     private static readonly IReadOnlyDictionary<long, AccountState> Accounts = new Dictionary<long, AccountState> { [1] = AccountState.Active, [2] = AccountState.Archived };
@@ -237,12 +254,13 @@ public class BankFeaturesTests
     }
 
     [Fact]
-    public void Les_economies_budgetaires_comparent_au_budget_disponible()
+    public void Les_economies_budgetaires_ne_comptent_pas_le_report_de_budget()
     {
         var report = SpendingReport.Build(ReportPeriodKind.Month, CalendarPeriods.MonthContaining(Today), [Food], [Monthly(30000, D(2026, 10, 1))],
             [Spent(D(2026, 10, 3), 20000), Spent(D(2026, 11, 3), 12000)]);
 
-        Assert.Equal((40000L, 28000L), (report.Lines[0].Comparison!.Budget.Cents, report.Lines[0].Comparison!.Remaining.Cents));
+        // Sur cette page, le budget est le même partout : sans le report (100,00 € reporté d'octobre), pour ne jamais compter deux fois un reste.
+        Assert.Equal((30000L, 18000L), (report.Lines[0].Comparison!.Budget.Cents, report.Lines[0].Comparison!.Remaining.Cents));
     }
 
     // ----- Économies budgétaires : évolution par catégorie -----

@@ -46,19 +46,16 @@ public static class SpendingReport
         IReadOnlyList<Budget> budgets,
         IReadOnlyList<SpendingLine> lines,
         long? categoryId = null,
-        long? accountId = null)
+        long? accountId = null,
+        DateOnly? until = null)
     {
         ArgumentNullException.ThrowIfNull(categories);
         ArgumentNullException.ThrowIfNull(budgets);
         ArgumentNullException.ThrowIfNull(lines);
 
-        var budgetKind = kind switch
-        {
-            ReportPeriodKind.Week => BudgetPeriodKind.Weekly,
-            ReportPeriodKind.Month => BudgetPeriodKind.Monthly,
-            _ => (BudgetPeriodKind?)null,
-        };
         var compare = accountId is null;
+        // Budget comparé aux dépenses déjà faites : la période est coupée à « until » (aujourd'hui) quand elle n'est pas terminée.
+        var budgetRange = CutAt(period, until);
         var historyStart = lines.Count == 0 ? (DateOnly?)null : lines.Min(line => line.Date);
         var previous = historyStart is { } start
             ? ReportPeriods.PreviousPeriods(kind, period, AveragePeriods, start)
@@ -78,7 +75,7 @@ public static class SpendingReport
 
             var spent = SpendingLines.Total(lines, period, category.Id, accountId);
             BudgetStatus? comparison = null;
-            if (compare && BudgetFor(kind, budgetKind, budgets, category.Id, period, lines) is { } available)
+            if (compare && budgetRange is { } range && BudgetOver(kind, budgets, category.Id, range) is { } available)
             {
                 comparison = BudgetRules.Evaluate(available, spent);
                 differenceSum += comparison.Remaining.Cents;
@@ -108,28 +105,28 @@ public static class SpendingReport
     }
 
     /// <summary>
-    /// Budget disponible d'une catégorie pour la période : semaine ou mois, le budget de même périodicité (report compris) ; année ou période
-    /// personnalisée, les budgets mensuels des mois couverts (au prorata d'un mois incomplet), à défaut les budgets hebdomadaires.
+    /// Budget d'une catégorie sur une période quelconque, le même pour toute la page « Économies budgétaires » (correction du 2026-11-29 : deux
+    /// chiffres différents pour une même catégorie) : budget de même périodicité de préférence (hebdomadaire pour une semaine, mensuel sinon), à
+    /// défaut l'autre ; chaque semaine ou mois couvert compte au prorata de ses jours dans la période ; le report n'est pas compté.
     /// </summary>
-    public static Money? BudgetFor(
-        ReportPeriodKind kind, BudgetPeriodKind? budgetKind, IReadOnlyList<Budget> budgets, long categoryId, DatePeriod period, IReadOnlyList<SpendingLine> lines)
+    public static Money? BudgetOver(ReportPeriodKind kind, IReadOnlyList<Budget> budgets, long categoryId, DatePeriod range)
     {
         ArgumentNullException.ThrowIfNull(budgets);
-        if (budgetKind is not null)
+        var order = kind == ReportPeriodKind.Week
+            ? new[] { BudgetPeriodKind.Weekly, BudgetPeriodKind.Monthly }
+            : [BudgetPeriodKind.Monthly, BudgetPeriodKind.Weekly];
+        foreach (var budgetKind in order)
         {
-            return budgets.FirstOrDefault(b => b.CategoryId == categoryId && b.Kind == budgetKind) is { } budget && BudgetRules.AmountFor(budget, period) is { } amount
-                ? amount + BudgetRollover.CarryInto(budget, period, lines)
-                : null;
-        }
-
-        foreach (var kindToTry in new[] { BudgetPeriodKind.Monthly, BudgetPeriodKind.Weekly })
-        {
-            if (budgets.FirstOrDefault(b => b.CategoryId == categoryId && b.Kind == kindToTry) is { } budget && BudgetRules.AmountOver(budget, period) is { } total)
+            if (budgets.FirstOrDefault(b => b.CategoryId == categoryId && b.Kind == budgetKind) is { } budget && BudgetRules.AmountOver(budget, range) is { } total)
                 return total;
         }
 
         return null;
     }
+
+    /// <summary>La période coupée à <paramref name="until"/> (incluse), ou null si elle commence après ; sans <paramref name="until"/>, la période entière.</summary>
+    public static DatePeriod? CutAt(DatePeriod period, DateOnly? until) =>
+        until is not { } last ? period : period.Start > last ? null : new DatePeriod(period.Start, period.End < last ? period.End : last);
 
     /// <summary>Dépenses des <paramref name="count"/> dernières périodes du même genre (la période affichée comprise), de la plus ancienne à la plus récente.</summary>
     public static IReadOnlyList<(DatePeriod Period, Money Spent)> Evolution(
@@ -156,7 +153,8 @@ public static class SpendingReport
         int count,
         int maxGroups = 5,
         long? categoryId = null,
-        long? accountId = null)
+        long? accountId = null,
+        DateOnly? until = null)
     {
         ArgumentNullException.ThrowIfNull(budgets);
         ArgumentNullException.ThrowIfNull(lines);
@@ -206,12 +204,6 @@ public static class SpendingReport
             .Select(i => ToMoney(perCategory.Values.Aggregate((Int128)0, (sum, sums) => sum + sums[i])))
             .ToList();
 
-        var budgetKind = kind switch
-        {
-            ReportPeriodKind.Week => BudgetPeriodKind.Weekly,
-            ReportPeriodKind.Month => BudgetPeriodKind.Monthly,
-            _ => (BudgetPeriodKind?)null,
-        };
         var budgetCategories = budgets.Select(b => b.CategoryId).Distinct().Where(id => categoryId is null || id == categoryId).ToList();
         var budgetValues = periods.Select(p =>
         {
@@ -221,7 +213,7 @@ public static class SpendingReport
             var any = false;
             foreach (var id in budgetCategories)
             {
-                if (BudgetFor(kind, budgetKind, budgets, id, p, lines) is not { } amount)
+                if (CutAt(p, until) is not { } range || BudgetOver(kind, budgets, id, range) is not { } amount)
                     continue;
                 sum += amount.Cents;
                 any = true;

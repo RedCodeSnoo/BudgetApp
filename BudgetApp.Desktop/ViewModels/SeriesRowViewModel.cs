@@ -73,8 +73,7 @@ public sealed partial class SeriesRowViewModel : ViewModelBase
         CanStop = series.State is SeriesState.Active or SeriesState.Suspended;
         CanReactivate = series.State == SeriesState.Stopped;
 
-        Upcoming = SeriesRules.Upcoming(series, today, DateOnly.MaxValue, accountArchived)
-            .Take(UpcomingShown)
+        Upcoming = SeriesRules.NextOccurrences(series, today, UpcomingShown, accountArchived)
             .Select(d => new SeriesOccurrenceItem(FrenchDate.Format(d), "Prévue"))
             .ToList();
     }

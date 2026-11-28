@@ -214,12 +214,13 @@ public sealed class Phase13ViewModelTests : IDisposable
 
         Assert.Equal("Novembre 2026", page.PeriodText);
         var courseRow = page.Rows.Single(r => r.Name == "Courses");
-        Assert.Equal(("+50,00 €", "Respecté", true), (Plain(courseRow.DifferenceText), courseRow.StateText, courseRow.HasBudget));
+        // Novembre n'est pas terminé (aujourd'hui : 4 novembre) : budget au prorata, 300,00 × 4/30 = 40,00, face à 250,00 dépensés.
+        Assert.Equal(("−210,00 €", "Dépassé", true), (Plain(courseRow.DifferenceText), courseRow.StateText, courseRow.HasBudget));
         Assert.Equal("30,00 € (sur 1 période)", Plain(courseRow.AverageText));
         var loisirsRow = page.Rows.Single(r => r.Name == "Loisirs");
         Assert.Equal(("—", "Sans budget", false), (loisirsRow.DifferenceText, loisirsRow.StateText, loisirsRow.HasBudget));
         Assert.Equal("290,00 €", Plain(page.TotalText));
-        Assert.Equal("+50,00 €", Plain(page.DifferenceText));
+        Assert.Equal("−210,00 €", Plain(page.DifferenceText));
         Assert.Equal(6, page.Evolution.Count);
 
         page.PreviousPeriodCommand.Execute(null);
@@ -243,7 +244,7 @@ public sealed class Phase13ViewModelTests : IDisposable
         Assert.Equal("Année 2026", page.PeriodText);
         Assert.Equal("15,00 €", Plain(page.TotalText));
         Assert.True(page.HasDifference); // douze budgets mensuels : 3 600,00 − 15,00
-        Assert.Equal("+3 585,00 €", Plain(page.DifferenceText));
+        Assert.Equal("+3 025,00 €", Plain(page.DifferenceText)); // budget jusqu'à aujourd'hui : 10 × 300,00 + 40,00
         Assert.Contains("budgets mensuels des mois couverts", page.ComparisonNote);
 
         page.SelectedAccount = page.AccountChoices.Single(x => x.Id == b.Id);

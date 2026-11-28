@@ -32,7 +32,8 @@ public sealed record CategorySavings(long CategoryId, Money Budget, Money Spent,
 public static class BudgetSavings
 {
     public static IReadOnlyList<SavingsMonth> ByMonth(
-        IReadOnlyList<Budget> budgets, IReadOnlyList<SpendingLine> lines, IReadOnlyList<DatePeriod> months, long? categoryId = null)
+        IReadOnlyList<Budget> budgets, IReadOnlyList<SpendingLine> lines, IReadOnlyList<DatePeriod> months, long? categoryId = null,
+        ReportPeriodKind kind = ReportPeriodKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(budgets);
         ArgumentNullException.ThrowIfNull(lines);
@@ -46,7 +47,7 @@ public static class BudgetSavings
             var any = false;
             foreach (var id in categories)
             {
-                if (SpendingReport.BudgetFor(ReportPeriodKind.Custom, null, budgets, id, month, lines) is not { } amount)
+                if (SpendingReport.BudgetOver(kind, budgets, id, month) is not { } amount)
                     continue;
                 any = true;
                 budget += amount.Cents;
@@ -76,7 +77,8 @@ public static class BudgetSavings
     }
 
     /// <summary>Économies par catégorie sur les mois donnés, de la plus grosse économie au plus gros dépassement.</summary>
-    public static IReadOnlyList<CategorySavings> ByCategory(IReadOnlyList<Budget> budgets, IReadOnlyList<SpendingLine> lines, IReadOnlyList<DatePeriod> months)
+    public static IReadOnlyList<CategorySavings> ByCategory(
+        IReadOnlyList<Budget> budgets, IReadOnlyList<SpendingLine> lines, IReadOnlyList<DatePeriod> months, ReportPeriodKind kind = ReportPeriodKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(budgets);
         ArgumentNullException.ThrowIfNull(lines);
@@ -88,7 +90,7 @@ public static class BudgetSavings
             int withBudget = 0, respected = 0;
             foreach (var month in months)
             {
-                if (SpendingReport.BudgetFor(ReportPeriodKind.Custom, null, budgets, id, month, lines) is not { } amount)
+                if (SpendingReport.BudgetOver(kind, budgets, id, month) is not { } amount)
                     continue;
                 var monthSpent = SpendingLines.Total(lines, month, id);
                 withBudget++;

@@ -16,7 +16,7 @@
     <UserControl.Resources>
         <!-- Une ligne de la liste : date, description avec étiquettes, détail, montant. Aucun bouton d'action dans cette sous-étape. -->
         <DataTemplate x:Key="OperationRowTemplate" x:DataType="vm:OperationRowViewModel">
-            <Border Classes="op-row" Padding="10,10" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
+            <Border Padding="10,10" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
                     <controls:AccountAvatar ColorKey="{Binding AvatarColorKey}" IconKind="{Binding AvatarIcon}" Width="40" Height="40"
                                             VerticalAlignment="Center" />

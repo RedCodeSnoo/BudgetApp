@@ -31,7 +31,10 @@ public sealed partial class CategorySavingsItem
         SavedText = BudgetSavingsViewModel.SignedAmount(savings.Saved);
         SavedCaption = IsOver ? "dépassé" : "économisé";
         DetailText = $"{MoneyFormatter.Format(savings.Spent)} dépensés sur {MoneyFormatter.Format(savings.Budget)} de budget";
-        RespectedText = $"{savings.MonthsRespected} sur {savings.MonthsWithBudget} {(savings.MonthsWithBudget > 1 ? unitPlural : unitSingular)} dans le budget";
+        // « dans le budget 7 mois sur 11, dépassé 4 » : chaque mois (ou semaine, ou jour) où la catégorie avait un budget compte une fois.
+        var over = savings.MonthsWithBudget - savings.MonthsRespected;
+        RespectedText = $"dans le budget {savings.MonthsRespected} {(savings.MonthsRespected > 1 ? unitPlural : unitSingular)} sur {savings.MonthsWithBudget}"
+            + (over > 0 ? $", dépassé {over}" : string.Empty);
         var status = BudgetRules.Evaluate(savings.Budget, savings.Spent);
         Progress = status.PercentTenths is { } tenths ? Math.Clamp(tenths / 10.0, 0, 100) : (IsOver ? 100 : 0);
         IsWarn = !IsOver && status.PercentTenths is >= 900;
@@ -170,7 +173,7 @@ public partial class BudgetSavingsViewModel
             return;
         }
 
-        var history = BudgetSavings.ByMonth(_budgetList, _lines, cut.Slices, categoryId);
+        var history = BudgetSavings.ByMonth(_budgetList, _lines, cut.Slices, categoryId, kind);
         var withBudget = history.Where(m => m.HasBudget).ToList();
         if (withBudget.Count == 0)
         {
@@ -224,7 +227,7 @@ public partial class BudgetSavingsViewModel
             .Select(m => m.HasBudget ? $"{MoneyFormatter.Format(m.Spent)} dépensés sur {MoneyFormatter.Format(m.Budget)}" : "aucun budget")
             .ToList();
 
-        CategorySavings = BudgetSavings.ByCategory(_budgetList, _lines, cut.Slices)
+        CategorySavings = BudgetSavings.ByCategory(_budgetList, _lines, cut.Slices, kind)
             .Where(c => categories.ContainsKey(c.CategoryId))
             .Select(c =>
             {

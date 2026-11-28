@@ -282,9 +282,9 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
         CategoryEvolution byCategory;
         try
         {
-            report = SpendingReport.Build(kind, period, _categoryList, _budgetList, _lines, categoryId, accountId);
+            report = SpendingReport.Build(kind, period, _categoryList, _budgetList, _lines, categoryId, accountId, Today());
             evolution = SpendingReport.Evolution(kind, period, _lines, EvolutionPeriods, categoryId, accountId);
-            byCategory = SpendingReport.EvolutionByCategory(kind, period, _budgetList, _lines, EvolutionPeriods, EvolutionGroups, categoryId, accountId);
+            byCategory = SpendingReport.EvolutionByCategory(kind, period, _budgetList, _lines, EvolutionPeriods, EvolutionGroups, categoryId, accountId, Today());
         }
         catch (OverflowException)
         {
@@ -299,17 +299,21 @@ public partial class BudgetSavingsViewModel : ViewModelBase, IRefreshablePage
         TotalText = MoneyFormatter.Format(report.TotalSpent);
         HasDifference = report.BudgetDifference is not null;
         DifferenceText = report.BudgetDifference is { } difference ? Signed(difference) : string.Empty;
-        ComparisonNote = kind switch
-        {
-            _ when accountId is not null => "Un budget couvre tous les comptes : la comparaison au budget n'est pas affichée quand un compte est choisi.",
-            ReportPeriodKind.Week => "Comparaison aux budgets hebdomadaires.",
-            ReportPeriodKind.Month => "Comparaison aux budgets mensuels.",
-            ReportPeriodKind.Year => "Budget de l'année : la somme des budgets mensuels des mois couverts (à défaut, des budgets hebdomadaires).",
-            _ => $"Budget de la période : la somme des budgets mensuels des mois couverts, au prorata des jours pour un mois incomplet (à défaut, des budgets hebdomadaires). "
-                + (report.Lines.Any(l => l.AveragePeriods > 0)
-                    ? $"Moyenne : les périodes de {period.DayCount} jours juste avant celle-ci, entièrement couvertes par votre historique."
-                    : $"Pas de moyenne : votre historique ne contient pas encore une période complète de {period.DayCount} jours avant le {FrenchDate.Format(period.Start)}."),
-        };
+        // Même règle de budget que les sections du haut : jusqu'à aujourd'hui pour une période en cours, au prorata des jours, sans report.
+        var budgetRule = kind == ReportPeriodKind.Week
+            ? "Budget : les budgets hebdomadaires (à défaut, mensuels au prorata des jours)"
+            : "Budget : les budgets mensuels des mois couverts (à défaut, hebdomadaires), au prorata des jours pour un mois incomplet";
+        var cutNote = period.End > Today() && period.Start <= Today()
+            ? ", jusqu'à aujourd'hui puisque la période n'est pas terminée"
+            : string.Empty;
+        ComparisonNote = accountId is not null
+            ? "Un budget couvre tous les comptes : la comparaison au budget n'est pas affichée quand un compte est choisi."
+            : $"{budgetRule}{cutNote} ; les reports de budget ne sont pas comptés sur cette page. "
+              + (kind != ReportPeriodKind.Custom
+                  ? string.Empty
+                  : report.Lines.Any(l => l.AveragePeriods > 0)
+                      ? $"Moyenne : les périodes de {period.DayCount} jours juste avant celle-ci, entièrement couvertes par votre historique."
+                      : $"Pas de moyenne : votre historique ne contient pas encore une période complète de {period.DayCount} jours avant le {FrenchDate.Format(period.Start)}.");
 
         var max = evolution.Select(e => e.Spent.Cents).DefaultIfEmpty(0).Max();
         Evolution = evolution

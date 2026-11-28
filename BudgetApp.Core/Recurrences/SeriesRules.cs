@@ -102,6 +102,23 @@ public static class SeriesRules
     }
 
     /// <summary>La prochaine occurrence à venir (après aujourd'hui), ou <c>null</c> (série terminée, suspendue, arrêtée ou compte archivé).</summary>
+    /// <summary>
+    /// Les <paramref name="count"/> prochaines échéances après aujourd'hui, calculées une à une (sans parcourir toutes les échéances jusqu'à
+    /// l'an 9999 : correction de lenteur du 2026-11-29). Même règle que <see cref="Upcoming"/> : série active, compte non archivé, reprise respectée.
+    /// </summary>
+    public static IReadOnlyList<DateOnly> NextOccurrences(Series series, DateOnly today, int count, bool accountArchived)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (series.State != SeriesState.Active || accountArchived || count == 0)
+            return [];
+        var from = today.AddDays(1);
+        if (series.ResumeFrom is { } resume && resume > from)
+            from = resume;
+        var to = series.EndDate ?? DateOnly.MaxValue;
+        return to < from ? [] : SeriesSchedule.Between(series.StartDate, series.EndDate, series.Recurrence, from, to).Take(count).ToList();
+    }
+
     public static DateOnly? Next(Series series, DateOnly today, bool accountArchived)
     {
         ArgumentNullException.ThrowIfNull(series);

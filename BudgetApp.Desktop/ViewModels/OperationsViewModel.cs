@@ -28,7 +28,8 @@ namespace BudgetApp.Desktop.ViewModels;
 public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
 {
     /// <summary>Nombre de lignes affichées à la fois ; « Afficher plus » en ajoute autant (la liste n'est pas virtualisée).</summary>
-    public const int PageSize = 200;
+    // 50 lignes à la fois : la liste n'est pas virtualisée, dessiner 200 lignes d'un coup ralentissait l'ouverture de la page (2026-11-29).
+    public const int PageSize = 50;
 
     private readonly OperationRepository _operations;
     private readonly AccountRepository _accounts;

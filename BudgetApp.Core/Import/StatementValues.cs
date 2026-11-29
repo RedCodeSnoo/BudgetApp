@@ -10,6 +10,19 @@ namespace BudgetApp.Core.Import;
 /// </summary>
 public static class StatementValues
 {
+    /// <summary>Longueur maximale d'un texte de cellule cité dans un message d'erreur.</summary>
+    public const int PreviewLength = 40;
+
+    /// <summary>
+    /// Le texte d'une cellule tel qu'on peut le citer dans un message : retours à la ligne et espaces répétés ramenés à une espace, raccourci à
+    /// <see cref="PreviewLength"/> caractères (correction du 2026-11-29 : un libellé de plusieurs lignes cité en entier remplissait la fenêtre).
+    /// </summary>
+    public static string Preview(string? text)
+    {
+        var single = System.Text.RegularExpressions.Regex.Replace(text ?? string.Empty, @"\s+", " ").Trim();
+        return single.Length <= PreviewLength ? single : single[..(PreviewLength - 1)].TrimEnd() + "…";
+    }
+
     private const string EuroSign = "€";
     private const char MinusSign = '−';
     private const char Apostrophe = (char)0x27; // séparateur de milliers suisse

@@ -1,10 +1,8 @@
 using BudgetApp.Core.Budgets;
 using BudgetApp.Core.Monetary;
 using BudgetApp.Core.Operations;
-using BudgetApp.Core.Savings;
 using BudgetApp.Infrastructure.Budgets;
 using BudgetApp.Infrastructure.Operations;
-using BudgetApp.Infrastructure.Savings;
 using static BudgetApp.Tests.OperationTestData;
 
 namespace BudgetApp.Tests;
@@ -95,45 +93,6 @@ public class BankFeaturesRepositoryTests
         var pain = operations.Single(o => o.Description == "Pain");
         Assert.Equal(food.Id, pain.CategoryId);
         Assert.Equal([pain.Id], checks.GetCheckedIds(a.Id));
-    }
-
-    [Fact]
-    public void Les_objectifs_d_epargne_se_creent_se_modifient_et_se_suppriment()
-    {
-        using var db = new OperationsDatabase();
-        var a = db.NewAccount("Livret");
-        var goals = new SavingsGoalRepository(db.Database);
-
-        Assert.Equal([SavingsGoalError.TargetNotPositive], goals.Create(new SavingsGoalInput("Voyage", a.Id, Money.Zero, null), Today).Errors);
-        var created = goals.Create(new SavingsGoalInput(" Voyage ", a.Id, Money.FromCents(300000), Today.AddMonths(6)), Today);
-        Assert.True(created.IsSaved);
-        Assert.Equal("Voyage", created.Goal!.Name);
-        goals.Create(new SavingsGoalInput("Coussin", a.Id, Money.FromCents(100000), null), Today);
-
-        Assert.Equal(["Voyage", "Coussin"], goals.GetGoals().Select(g => g.Name));
-
-        var updated = goals.Update(created.Goal.Id, new SavingsGoalInput("Voyage Japon", a.Id, Money.FromCents(450000), null), Today);
-        Assert.True(updated.IsSaved);
-        Assert.Equal(SavingsGoalSaveStatus.NotFound, goals.Update(999, new SavingsGoalInput("x", a.Id, Money.FromCents(1), null), Today).Status);
-        var stored = goals.GetGoals().Single(g => g.Id == created.Goal.Id);
-        Assert.Equal(("Voyage Japon", 450000L, (DateOnly?)null), (stored.Name, stored.Target.Cents, stored.TargetDate));
-
-        Assert.True(goals.Delete(created.Goal.Id));
-        Assert.False(goals.Delete(created.Goal.Id));
-        Assert.Single(goals.GetGoals());
-    }
-
-    [Fact]
-    public void Supprimer_le_compte_supprime_ses_objectifs()
-    {
-        using var db = new OperationsDatabase();
-        var a = db.NewAccount("Livret");
-        var goals = new SavingsGoalRepository(db.Database);
-        goals.Create(new SavingsGoalInput("Voyage", a.Id, Money.FromCents(300000), null), Today);
-
-        Assert.True(db.Accounts.DeleteAccount(a.Id));
-
-        Assert.Empty(goals.GetGoals());
     }
 
     [Fact]

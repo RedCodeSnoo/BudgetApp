@@ -35,7 +35,27 @@ public static class ProductionMigrations
         new Migration(6, "CreateSavingsAndEnvelopes", CreateSavingsAndEnvelopesSql),
         new Migration(7, "CreateOperationSplits", CreateOperationSplitsSql),
         new Migration(8, "CreateChecksGoalsAndRollover", CreateChecksGoalsAndRolloverSql),
+        new Migration(9, "LinkProjectsToAccounts", LinkProjectsToAccountsSql),
     });
+
+    // Migration 9 : projets (refonte des enveloppes et des objectifs d'épargne demandée par l'utilisateur le 2026-11-29).
+    // envelopes.account_id : compte sur lequel le projet réserve son argent (NULL pour un projet créé avant la refonte ; supprimer le compte
+    // retire ce lien). envelope_movements.operation_id : virement réel qui a apporté l'argent mis de côté (supprimer le virement supprime la mise
+    // de côté ; un virement n'apporte qu'à une seule mise de côté). project_refunds : virement qui reprend une dépense sur le compte du projet ;
+    // supprimer l'une ou l'autre opération retire le lien (le dépôt supprime le virement avec la dépense). Les objectifs d'épargne
+    // (savings_goals) sont convertis en projets par l'application au démarrage ; la table reste, vide.
+    private const string LinkProjectsToAccountsSql = """
+    ALTER TABLE envelopes ADD COLUMN account_id INTEGER REFERENCES accounts (id) ON DELETE SET NULL;
+    ALTER TABLE envelope_movements ADD COLUMN operation_id INTEGER REFERENCES operations (id) ON DELETE CASCADE;
+
+    CREATE UNIQUE INDEX envelope_movements_operation ON envelope_movements (operation_id) WHERE operation_id IS NOT NULL;
+    CREATE INDEX envelopes_account ON envelopes (account_id);
+
+    CREATE TABLE project_refunds (
+        expense_id  INTEGER PRIMARY KEY REFERENCES operations (id) ON DELETE CASCADE,
+        transfer_id INTEGER NOT NULL UNIQUE REFERENCES operations (id) ON DELETE CASCADE
+    );
+    """;
 
     // Migration 7 (phase 13) : sous-opérations (§10) d'une dépense ou d'un revenu, dans l'ordre de saisie. Supprimer l'opération supprime ses
     // sous-opérations ; supprimer une catégorie laisse la sous-opération « sans catégorie » (comme une opération, point 25(e)).

@@ -109,7 +109,10 @@ public static class EnvelopeRules
         return new EnvelopeCoverage(ToMoney(reserved), activeBalances, ToMoney(activeBalances.Cents - reserved));
     }
 
-    /// <summary>Historique : contributions (+), retraits (−) et dépenses affectées (−), du plus récent au plus ancien.</summary>
+    /// <summary>
+    /// Historique : mises de côté (+, « par virement » quand un virement les accompagne), libérations (−) et dépenses affectées (−), du plus
+    /// récent au plus ancien.
+    /// </summary>
     public static IReadOnlyList<EnvelopeHistoryLine> History(IEnumerable<EnvelopeMovement> movements, IEnumerable<Operation> assignedExpenses)
     {
         ArgumentNullException.ThrowIfNull(movements);
@@ -117,7 +120,8 @@ public static class EnvelopeRules
         var lines = movements
             .Select(m => new EnvelopeHistoryLine(
                 m.Date,
-                (m.Kind == EnvelopeMovementKind.Contribution ? "Contribution" : "Retrait") + (m.Note is { Length: > 0 } note ? " · " + note : string.Empty),
+                (m.Kind == EnvelopeMovementKind.Contribution ? (m.OperationId is null ? "Mise de côté" : "Mise de côté par virement") : "Libération")
+                    + (m.Note is { Length: > 0 } note ? " · " + note : string.Empty),
                 m.Kind == EnvelopeMovementKind.Contribution ? m.Amount : Money.FromCents(-m.Amount.Cents),
                 null,
                 m.Id))

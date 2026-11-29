@@ -168,6 +168,14 @@ public class StatementImportTests
         Assert.Equal([-65000L, 2000L, -250L], read.Lines.Select(l => l.Amount.Cents));
     }
 
+    [Theory]
+    [InlineData("-12,50", "-12,50")]
+    [InlineData("  Paiement\n  par   carte ", "Paiement par carte")]
+    [InlineData("Cotisation carte 534102XXXXX2119 - Fourniture d'une carte", "Cotisation carte 534102XXXXX2119 - Four…")] // 40 caractères en tout
+    [InlineData(null, "")]
+    public void Le_texte_cite_dans_un_message_tient_sur_une_ligne_courte(string? text, string expected) =>
+        Assert.Equal(expected, StatementValues.Preview(text));
+
     [Fact]
     public void Une_ligne_illisible_est_signalee_et_les_autres_sont_lues()
     {

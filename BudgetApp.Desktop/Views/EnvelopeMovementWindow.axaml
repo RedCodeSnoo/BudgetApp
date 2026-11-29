@@ -4,7 +4,7 @@
         x:Class="BudgetApp.Desktop.Views.EnvelopeMovementWindow"
         x:DataType="vm:EnvelopeMovementViewModel"
         Title="{Binding Title}"
-        Width="460"
+        Width="500"
         SizeToContent="Height"
         CanResize="False"
         ShowInTaskbar="False"
@@ -12,7 +12,13 @@
         FontSize="{DynamicResource FontSizeBody}"
         Background="{DynamicResource AppBackgroundBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}">
-    <!-- Contribution ou retrait d'une enveloppe, daté du jour. Entrée = Enregistrer, Échap = Annuler. -->
+    <Window.Resources>
+        <DataTemplate x:Key="ChoiceTemplate" x:DataType="vm:FilterChoiceViewModel">
+            <TextBlock Text="{Binding Label}" />
+        </DataTemplate>
+    </Window.Resources>
+
+    <!-- Mettre de côté (avec ou sans virement) ou libérer de l'argent d'un projet, daté du jour. Entrée = Enregistrer, Échap = Annuler. -->
     <StackPanel Margin="28" Spacing="16">
         <TextBlock Classes="page-title" Text="{Binding Title}" TextWrapping="Wrap" />
         <TextBlock Classes="secondary" Text="{Binding StatusText}" TextWrapping="Wrap" />
@@ -22,6 +28,14 @@
             <TextBlock Text="{Binding AmountError}" IsVisible="{Binding HasAmountError}" TextWrapping="Wrap"
                        Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
         </StackPanel>
+        <StackPanel Spacing="6" IsVisible="{Binding ShowSources}">
+            <TextBlock Text="D'où vient l'argent ?" FontWeight="SemiBold" />
+            <ComboBox ItemsSource="{Binding SourceChoices}" SelectedItem="{Binding SelectedSource}" ItemTemplate="{StaticResource ChoiceTemplate}"
+                      HorizontalAlignment="Stretch" AutomationProperties.Name="Origine de l'argent" />
+        </StackPanel>
+        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding FreeText}" IsVisible="{Binding HasFreeText}" TextWrapping="Wrap" />
+        <TextBlock FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerTextBrush}" TextWrapping="Wrap" IsVisible="{Binding ShowFreeWarning}"
+                   Text="Ce montant dépasse ce qui est libre sur le compte : vos projets réserveront plus d'argent qu'il n'y en a. Ce n'est pas bloqué." />
         <StackPanel Spacing="6">
             <TextBlock Text="Note (facultative)" FontWeight="SemiBold" />
             <TextBox Text="{Binding Note}" AutomationProperties.Name="Note" />

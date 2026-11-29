@@ -32,6 +32,9 @@
                             <Border IsVisible="{Binding IsChecked}" Classes="pill ok" VerticalAlignment="Center" ToolTip.Tip="Vue sur le relevé de la banque">
                                 <TextBlock Text="Pointée" />
                             </Border>
+                            <Border IsVisible="{Binding HasProject}" Classes="pill accent" VerticalAlignment="Center" ToolTip.Tip="Projet de cette opération (page Épargne)">
+                                <TextBlock Text="{Binding ProjectName}" />
+                            </Border>
                             <Border IsVisible="{Binding HasDetailBadge}" Padding="8,1" CornerRadius="10" VerticalAlignment="Center"
                                     Background="{DynamicResource NavHoverBrush}"
                                     BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1">

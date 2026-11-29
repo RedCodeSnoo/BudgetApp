@@ -184,6 +184,10 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
     public bool CanImport => PickStatementFile is not null && ImportFactory is not null && OpenImport is not null;
 
     private IReadOnlyDictionary<long, IReadOnlySet<long>> _checks = new Dictionary<long, IReadOnlySet<long>>();
+    private IReadOnlyDictionary<long, string> _projects = new Dictionary<long, string>();
+
+    /// <summary>Nom du projet de chaque opération qui en a un (badge de la liste) ; donné par la composition.</summary>
+    public Func<IReadOnlyDictionary<long, string>>? ProjectSource { get; set; }
 
     [RelayCommand]
     private async Task ImportStatementAsync()
@@ -254,6 +258,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
             categories = _categories.GetCategories();
             _splits = _operations.GetSplits();
             _checks = CheckSource?.Invoke() ?? new Dictionary<long, IReadOnlySet<long>>();
+            _projects = ProjectSource?.Invoke() ?? new Dictionary<long, string>();
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -454,7 +459,7 @@ public partial class OperationsViewModel : ViewModelBase, IRefreshablePage
             .Take(_shown)
             .Select(match => new OperationRowViewModel(
                 match.Operation, _today, _accountNames, _categoryNames, _accountStates, EditAsync, DeleteAsync, match.Part, _splits.ContainsKey(match.Operation.Id),
-                _categoryById) { IsChecked = IsChecked(match.Operation) })
+                _categoryById) { IsChecked = IsChecked(match.Operation), ProjectName = _projects.GetValueOrDefault(match.Operation.Id) ?? string.Empty })
             .ToList();
         VisibleGroups = OperationDayGroup.From(VisibleRows, _today);
 

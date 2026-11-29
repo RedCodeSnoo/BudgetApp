@@ -160,6 +160,10 @@
         <Border Classes="card" IsVisible="{Binding !IsEmpty}">
             <StackPanel Margin="20,4,20,8">
                 <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource SeriesRowTemplate}" />
+                <!-- Séries terminées (date de fin passée), repliées par défaut. -->
+                <Expander IsVisible="{Binding HasFinishedRows}" Header="{Binding FinishedTitle}" Margin="0,12,0,0" HorizontalAlignment="Stretch">
+                    <ItemsControl ItemsSource="{Binding FinishedRows}" ItemTemplate="{StaticResource SeriesRowTemplate}" />
+                </Expander>
             </StackPanel>
         </Border>
     </StackPanel>

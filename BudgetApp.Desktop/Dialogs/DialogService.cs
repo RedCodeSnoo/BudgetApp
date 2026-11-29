@@ -142,13 +142,6 @@ public sealed class DialogService
         return window.ShowDialog<bool>(_owner);
     }
 
-    public Task<bool> ShowSavingsGoalFormAsync(SavingsGoalFormViewModel form)
-    {
-        var window = new SavingsGoalFormWindow { DataContext = form };
-        form.CloseRequested += result => window.Close(result);
-        return window.ShowDialog<bool>(_owner);
-    }
-
     /// <summary>Ouvre le formulaire du budget d'une catégorie. Renvoie <c>true</c> si quelque chose a été enregistré.</summary>
     public Task<bool> ShowBudgetFormAsync(BudgetFormViewModel form)
     {

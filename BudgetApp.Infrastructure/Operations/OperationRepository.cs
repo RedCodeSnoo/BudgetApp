@@ -66,15 +66,16 @@ public sealed class OperationRepository
             if (!validation.IsValid)
                 return OperationSaveResult.Invalid(validation.Errors);
             var valid = validation.Valid!;
-            if (!EnvelopeExists(connection, transaction, valid.Type, envelope))
-                return OperationSaveResult.Failed(OperationSaveStatus.EnvelopeMissing);
+            var plan = PlanProject(connection, transaction, valid, envelope, today);
+            if (plan.Error is { } projectError)
+                return OperationSaveResult.Failed(projectError);
 
             var splitErrors = SplitRules.Validate(valid.Type, valid.Amount, parts ?? [], ReadCategoryKinds(connection, transaction));
             if (splitErrors.Count > 0)
                 return OperationSaveResult.Failed(OperationSaveStatus.SplitInvalid) with { SplitErrors = splitErrors };
 
             var created = InsertValid(connection, transaction, valid, today);
-            ApplyEnvelope(connection, transaction, created.Id, valid.Type, envelope);
+            ApplyEnvelope(connection, transaction, created.Id, valid, envelope, plan.Refund, today);
             WriteSplits(connection, transaction, created.Id, parts ?? []);
             return OperationSaveResult.Saved(created);
         });
@@ -114,8 +115,9 @@ public sealed class OperationRepository
             if (TypeChangeRule.Evaluate(current.Type, valid.Type, current.CategoryId is not null) == TypeChangeOutcome.Refused)
                 return OperationSaveResult.Failed(OperationSaveStatus.TypeChangeRefused);
 
-            if (!EnvelopeExists(connection, transaction, valid.Type, envelope))
-                return OperationSaveResult.Failed(OperationSaveStatus.EnvelopeMissing);
+            var plan = PlanProject(connection, transaction, valid, envelope, today);
+            if (plan.Error is { } projectError)
+                return OperationSaveResult.Failed(projectError);
 
             var finalParts = parts ?? ReadSplits(connection, transaction, id);
             var splitErrors = SplitRules.Validate(valid.Type, valid.Amount, finalParts, ReadCategoryKinds(connection, transaction));
@@ -123,7 +125,7 @@ public sealed class OperationRepository
                 return OperationSaveResult.Failed(OperationSaveStatus.SplitInvalid) with { SplitErrors = splitErrors };
 
             var updated = UpdateValid(connection, transaction, id, current, valid, today);
-            ApplyEnvelope(connection, transaction, id, valid.Type, envelope);
+            ApplyEnvelope(connection, transaction, id, valid, envelope, plan.Refund, today);
             if (parts is not null)
                 WriteSplits(connection, transaction, id, parts);
             return OperationSaveResult.Saved(updated);
@@ -303,6 +305,8 @@ public sealed class OperationRepository
             if (OperationLock.IsLockedByArchivedAccount(current, OperationRows.ReadAccountStates(connection, transaction)))
                 return new OperationDeleteResult(OperationDeleteStatus.AccountArchived);
 
+            // Le virement qui reprenait cette dépense sur le compte d'un projet n'a plus de raison d'être : il est supprimé avec elle.
+            connection.Run(transaction, "DELETE FROM operations WHERE id IN (SELECT transfer_id FROM project_refunds WHERE expense_id = $id);", ("$id", id));
             connection.Run(transaction, "DELETE FROM operations WHERE id = $id;", ("$id", id));
             return new OperationDeleteResult(OperationDeleteStatus.Deleted);
         });
@@ -370,19 +374,85 @@ public sealed class OperationRepository
         return value is null or DBNull ? null : Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private static bool EnvelopeExists(SqliteConnection connection, SqliteTransaction transaction, OperationType type, EnvelopeChoice? envelope) =>
-        type != OperationType.Expense || envelope?.EnvelopeId is not { } envelopeId
-        || connection.Exists(transaction, "SELECT 1 FROM envelopes WHERE id = $id;", ("$id", envelopeId));
-
-    private static void ApplyEnvelope(SqliteConnection connection, SqliteTransaction transaction, long operationId, OperationType type, EnvelopeChoice? envelope)
+    /// <summary>Vrai si la dépense est reprise sur le compte de son projet par un virement lié.</summary>
+    public bool HasProjectRefund(long expenseId)
     {
-        if (type != OperationType.Expense)
+        using var connection = _database.OpenConnection();
+        return connection.Exists(null, "SELECT 1 FROM project_refunds WHERE expense_id = $id;", ("$id", expenseId));
+    }
+
+    /// <summary>Le projet pour lequel ce virement met de l'argent de côté, ou <c>null</c>.</summary>
+    public long? GetSavedProjectOf(long transferId)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.Command(null, "SELECT envelope_id FROM envelope_movements WHERE operation_id = $id;", ("$id", transferId));
+        var value = command.ExecuteScalar();
+        return value is null or DBNull ? null : Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private sealed record ProjectPlan(OperationSaveStatus? Error, OperationInput? Refund);
+
+    /// <summary>
+    /// Vérifie le choix de projet avant toute écriture : le projet existe ; un virement ne met de côté que pour un projet du compte qui reçoit
+    /// l'argent ; le virement de reprise d'une dépense est valide (sinon rien n'est écrit).
+    /// </summary>
+    private static ProjectPlan PlanProject(SqliteConnection connection, SqliteTransaction transaction, OperationInput valid, EnvelopeChoice? choice, DateOnly today)
+    {
+        if (choice?.EnvelopeId is not { } projectId || valid.Type is not (OperationType.Expense or OperationType.Transfer))
+            return new ProjectPlan(null, null);
+
+        string? name = null;
+        long? projectAccount = null;
+        using (var command = connection.Command(transaction, "SELECT name, account_id FROM envelopes WHERE id = $id;", ("$id", projectId)))
+        using (var reader = command.ExecuteReader())
+        {
+            if (reader.Read())
+            {
+                name = reader.GetString(0);
+                projectAccount = reader.IsDBNull(1) ? null : reader.GetInt64(1);
+            }
+        }
+
+        if (name is null)
+            return new ProjectPlan(OperationSaveStatus.EnvelopeMissing, null);
+
+        if (valid.Type == OperationType.Transfer)
+        {
+            return projectAccount is { } account && account == valid.DestinationAccountId
+                ? new ProjectPlan(null, null)
+                : new ProjectPlan(OperationSaveStatus.ProjectNotOnDestination, null);
+        }
+
+        if (!choice.TakeFromProject || projectAccount is not { } source || source == valid.AccountId)
+            return new ProjectPlan(null, null);
+
+        var refund = new OperationInput(OperationType.Transfer, valid.Date, BudgetApp.Core.Envelopes.ProjectRules.RefundDescription(name), valid.Amount, source, valid.AccountId,
+            null, null, null, null);
+        var validation = OperationValidator.Validate(refund, OperationRows.ReadContext(connection, transaction, today));
+        return validation.IsValid ? new ProjectPlan(null, validation.Valid) : new ProjectPlan(OperationSaveStatus.ProjectRefundRefused, null);
+    }
+
+    /// <summary>Enregistre les liens de l'opération avec un projet, dans la transaction de l'opération (voir <see cref="EnvelopeChoice"/>).</summary>
+    private static void ApplyEnvelope(
+        SqliteConnection connection, SqliteTransaction transaction, long operationId, OperationInput valid, EnvelopeChoice? envelope, OperationInput? refund,
+        DateOnly today)
+    {
+        if (valid.Type != OperationType.Expense)
         {
             connection.Run(transaction, "DELETE FROM operation_envelopes WHERE operation_id = $id;", ("$id", operationId));
+            DeleteRefund(connection, transaction, operationId);
+        }
+
+        if (valid.Type != OperationType.Transfer)
+            connection.Run(transaction, "DELETE FROM envelope_movements WHERE operation_id = $id;", ("$id", operationId));
+
+        if (valid.Type == OperationType.Transfer)
+        {
+            ApplySaving(connection, transaction, operationId, valid, envelope);
             return;
         }
 
-        if (envelope is null)
+        if (valid.Type != OperationType.Expense || envelope is null)
             return;
 
         connection.Run(transaction, "DELETE FROM operation_envelopes WHERE operation_id = $id;", ("$id", operationId));
@@ -393,6 +463,68 @@ public sealed class OperationRepository
                 "INSERT INTO operation_envelopes (operation_id, envelope_id) VALUES ($operation, $envelope);",
                 ("$operation", operationId), ("$envelope", envelopeId));
         }
+
+        var existing = ReadRefundOf(connection, transaction, operationId);
+        if (refund is null)
+        {
+            DeleteRefund(connection, transaction, operationId);
+            return;
+        }
+
+        var current = existing is { } transferId
+            ? OperationRows.ReadOperations(connection, transaction, "WHERE id = $id", ("$id", transferId)).FirstOrDefault()
+            : null;
+        if (current is not null && current.DeletedMark == DeletedAccountMark.None)
+        {
+            UpdateValid(connection, transaction, current.Id, current, refund, today);
+            return;
+        }
+
+        DeleteRefund(connection, transaction, operationId);
+        var created = InsertValid(connection, transaction, refund, today);
+        connection.Run(transaction, "INSERT INTO project_refunds (expense_id, transfer_id) VALUES ($expense, $transfer);",
+            ("$expense", operationId), ("$transfer", created.Id));
+    }
+
+    /// <summary>
+    /// Mise de côté liée à un virement : créée, déplacée vers un autre projet, retirée, ou mise à jour (date et montant suivent le virement).
+    /// </summary>
+    private static void ApplySaving(SqliteConnection connection, SqliteTransaction transaction, long operationId, OperationInput valid, EnvelopeChoice? envelope)
+    {
+        if (envelope is not null)
+        {
+            connection.Run(transaction, "DELETE FROM envelope_movements WHERE operation_id = $id;", ("$id", operationId));
+            if (envelope.EnvelopeId is { } projectId)
+            {
+                connection.Run(
+                    transaction,
+                    """
+                    INSERT INTO envelope_movements (envelope_id, movement_date, kind, amount_cents, note, operation_id)
+                    VALUES ($envelope, $date, 0, $amount, NULL, $operation);
+                    """,
+                    ("$envelope", projectId), ("$date", AccountRows.FormatDate(valid.Date)), ("$amount", valid.Amount.Cents), ("$operation", operationId));
+            }
+
+            return;
+        }
+
+        connection.Run(
+            transaction,
+            "UPDATE envelope_movements SET movement_date = $date, amount_cents = $amount WHERE operation_id = $id;",
+            ("$date", AccountRows.FormatDate(valid.Date)), ("$amount", valid.Amount.Cents), ("$id", operationId));
+    }
+
+    private static long? ReadRefundOf(SqliteConnection connection, SqliteTransaction transaction, long expenseId)
+    {
+        using var command = connection.Command(transaction, "SELECT transfer_id FROM project_refunds WHERE expense_id = $id;", ("$id", expenseId));
+        var value = command.ExecuteScalar();
+        return value is null or DBNull ? null : Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static void DeleteRefund(SqliteConnection connection, SqliteTransaction transaction, long expenseId)
+    {
+        if (ReadRefundOf(connection, transaction, expenseId) is { } transferId)
+            connection.Run(transaction, "DELETE FROM operations WHERE id = $id;", ("$id", transferId));
     }
 
     internal static Operation InsertValid(SqliteConnection connection, SqliteTransaction transaction, OperationInput valid, DateOnly today)

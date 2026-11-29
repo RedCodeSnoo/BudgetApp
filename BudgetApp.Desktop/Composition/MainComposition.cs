@@ -16,7 +16,6 @@ using BudgetApp.Infrastructure.Operations;
 using BudgetApp.Infrastructure.Persistence;
 using BudgetApp.Infrastructure.Persistence.Migrations;
 using BudgetApp.Infrastructure.Recurrences;
-using BudgetApp.Infrastructure.Savings;
 using BudgetApp.Infrastructure.Settings;
 
 namespace BudgetApp.Desktop.Composition;
@@ -49,8 +48,17 @@ public static class MainComposition
         var envelopeRepository = new EnvelopeRepository(database);
         var reconciliationRepository = new ReconciliationRepository(database);
         var importRepository = new StatementImportRepository(database);
-        var goalRepository = new SavingsGoalRepository(database);
         DateOnly Today() => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+
+        // Les objectifs d'épargne deviennent des projets (refonte du 2026-11-29) : conversion faite une seule fois, sans effet ensuite. Un échec
+        // de lecture ou d'écriture ne bloque pas le démarrage (les objectifs restent alors dans leur table, pour une nouvelle tentative).
+        try
+        {
+            envelopeRepository.ConvertSavingsGoals(Today());
+        }
+        catch (Exception e) when (e is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
+        {
+        }
 
         var dialogs = new DialogService(owner);
         var accounts = new AccountsViewModel(
@@ -118,8 +126,16 @@ public static class MainComposition
             (title, message) => dialogs.ShowMessageAsync(title, message),
             (title, message) => dialogs.ConfirmAsync(title, message, "Supprimer", confirmIsDefault: false, isDestructive: true));
 
-        // Le formulaire d'opération propose les enveloppes (phase 12) depuis la page Opérations et le tableau de bord.
+        // Le formulaire d'opération propose les projets depuis la page Opérations et le tableau de bord ; la liste affiche le projet de chaque opération.
         operations.EnvelopeSource = () => envelopeRepository.GetData().Envelopes;
+        operations.ProjectSource = () =>
+        {
+            var data = envelopeRepository.GetData();
+            var names = data.Envelopes.ToDictionary(e => e.Id, e => e.Name);
+            return data.ProjectOfOperations()
+                .Where(link => names.ContainsKey(link.Value))
+                .ToDictionary(link => link.Key, link => names[link.Value]);
+        };
 
         // Import de relevés, pointage et rapprochement, objectifs d'épargne (demande de l'utilisateur du 2026-11-25).
         operations.CheckSource = reconciliationRepository.GetChecks;
@@ -130,8 +146,6 @@ public static class MainComposition
             (title, message) => dialogs.ShowMessageAsync(title, message));
         accounts.OpenReconciliation = account => dialogs.ShowReconciliationAsync(new ReconciliationViewModel(
             reconciliationRepository, operationRepository, account, Today, (title, message) => dialogs.ShowMessageAsync(title, message)));
-        savings.GoalStore = goalRepository;
-        savings.OpenGoalForm = dialogs.ShowSavingsGoalFormAsync;
         accounts.Refresh();
         savings.Refresh();
         home.EnvelopeSource = () => envelopeRepository.GetData().Envelopes;

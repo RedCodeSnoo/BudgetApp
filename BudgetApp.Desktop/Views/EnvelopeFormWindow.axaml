@@ -19,15 +19,25 @@
         </DataTemplate>
     </Window.Resources>
 
-    <!-- Formulaire modal d'une enveloppe. Entrée = Enregistrer, Échap = Annuler. -->
+    <!-- Formulaire modal d'un projet. Entrée = Enregistrer, Échap = Annuler. -->
     <StackPanel Margin="28" Spacing="16">
         <TextBlock Classes="page-title" Text="{Binding Title}" />
 
         <StackPanel Spacing="6">
             <TextBlock Text="Nom" FontWeight="SemiBold" />
-            <TextBox x:Name="NameBox" Text="{Binding Name}" PlaceholderText="Vacances" AutomationProperties.Name="Nom de l'enveloppe" />
+            <TextBox x:Name="NameBox" Text="{Binding Name}" PlaceholderText="Vacances" AutomationProperties.Name="Nom du projet" />
             <TextBlock Text="{Binding NameError}" IsVisible="{Binding HasNameError}" TextWrapping="Wrap"
                        Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+        </StackPanel>
+
+        <StackPanel Spacing="6">
+            <TextBlock Text="Compte où l'argent est mis de côté" FontWeight="SemiBold" />
+            <ComboBox ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}" ItemTemplate="{StaticResource ChoiceTemplate}"
+                      HorizontalAlignment="Stretch" AutomationProperties.Name="Compte du projet" />
+            <TextBlock Text="{Binding AccountError}" IsVisible="{Binding HasAccountError}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
+            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                       Text="En général un livret d'épargne. Le projet réserve une partie de son solde : l'argent ne bouge que si vous faites un virement." />
         </StackPanel>
 
         <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
@@ -52,7 +62,7 @@
             <TextBlock Text="{Binding RuleError}" IsVisible="{Binding HasRuleError}" TextWrapping="Wrap"
                        Foreground="{DynamicResource DangerTextBrush}" FontSize="{DynamicResource FontSizeCaption}" />
             <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
-                       Text="La règle ne fait que proposer l'enveloppe dans le formulaire d'une nouvelle dépense ; vous pouvez toujours en choisir une autre. Les dépenses déjà enregistrées ne changent pas." />
+                       Text="La règle ne fait que proposer le projet dans le formulaire d'une nouvelle dépense ; vous pouvez toujours en choisir un autre. Les dépenses déjà enregistrées ne changent pas." />
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">

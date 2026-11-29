@@ -90,7 +90,7 @@ public static class CsvStatement
             var dateText = Cell(row, map.Date);
             if (!StatementValues.TryParseDate(dateText, out var date))
             {
-                errors.Add(new StatementError(number, $"date illisible « {dateText} »"));
+                errors.Add(new StatementError(number, $"date illisible « {StatementValues.Preview(dateText)} »"));
                 continue;
             }
 
@@ -115,7 +115,7 @@ public static class CsvStatement
             var text = Cell(row, column);
             if (StatementValues.TryParseAmount(text, out amount))
                 return true;
-            problem = $"montant illisible « {text} »";
+            problem = $"montant illisible « {StatementValues.Preview(text)} »";
             return false;
         }
 
@@ -126,13 +126,13 @@ public static class CsvStatement
         Money debit = Money.Zero, credit = Money.Zero;
         if (hasDebit && !StatementValues.TryParseAmount(debitText, out debit))
         {
-            problem = $"débit illisible « {debitText} »";
+            problem = $"débit illisible « {StatementValues.Preview(debitText)} »";
             return false;
         }
 
         if (hasCredit && !StatementValues.TryParseAmount(creditText, out credit))
         {
-            problem = $"crédit illisible « {creditText} »";
+            problem = $"crédit illisible « {StatementValues.Preview(creditText)} »";
             return false;
         }
 

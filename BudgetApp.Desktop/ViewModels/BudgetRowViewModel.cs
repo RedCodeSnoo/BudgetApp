@@ -36,10 +36,16 @@ public sealed partial class BudgetRowViewModel : ViewModelBase
         SpentText = MoneyFormatter.Format(line.Spent);
         if (line.Status is { } status)
         {
-            BudgetText = MoneyFormatter.Format(status.Budget);
+            // Le budget affiché est celui que l'utilisateur a fixé ; un report est écrit à part, avec le budget disponible qui en résulte
+            // (correction du 2026-11-29 : « 95,77 € / 79,82 € » sans explication laissait croire à un budget de 79,82 €).
+            BudgetText = MoneyFormatter.Format(line.Budget ?? status.Budget);
             if (line.Carry.Sign != 0 && line.Budget is { } amount)
-                CarryText = $"{MoneyFormatter.Format(amount)} {(line.Carry.Sign > 0 ? "+" : "−")} report {MoneyFormatter.Format(line.Carry.Sign > 0 ? line.Carry : -line.Carry)}";
+                CarryText = $"{MoneyFormatter.Format(amount)} {(line.Carry.Sign > 0 ? "+" : "−")} report {MoneyFormatter.Format(line.Carry.Sign > 0 ? line.Carry : -line.Carry)} = {MoneyFormatter.Format(status.Budget)} disponibles";
             RemainingText = MoneyFormatter.Format(status.Remaining);
+            BalanceText = status.State == BudgetState.Exceeded
+                ? "Dépassé de " + MoneyFormatter.Format(-status.Remaining)
+                : "Reste " + MoneyFormatter.Format(status.Remaining);
+            HomeCaption = status.State == BudgetState.Exceeded ? BalanceText : "Respecté · reste " + MoneyFormatter.Format(status.Remaining);
             PercentText = status.PercentTenths is { } tenths ? PercentFormatter.FormatTenths(tenths) : "—";
             IsExceeded = status.State == BudgetState.Exceeded;
             StateText = IsExceeded ? "Dépassé" : "Respecté";
@@ -82,6 +88,12 @@ public sealed partial class BudgetRowViewModel : ViewModelBase
     public string SpentText { get; }
 
     public string RemainingText { get; }
+
+    /// <summary>« Reste 14,63 € » ou « Dépassé de 15,95 € » : jamais de « reste » négatif.</summary>
+    public string BalanceText { get; } = string.Empty;
+
+    /// <summary>Ligne du tableau de bord : « Respecté · reste 14,63 € » ou « Dépassé de 15,95 € ».</summary>
+    public string HomeCaption { get; } = string.Empty;
 
     public string PercentText { get; }
 

@@ -63,6 +63,15 @@ public partial class RecurringViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial IReadOnlyList<SeriesRowViewModel> Rows { get; set; } = [];
 
+    /// <summary>Séries terminées (date de fin passée), affichées dans une section repliée.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFinishedRows), nameof(FinishedTitle))]
+    public partial IReadOnlyList<SeriesRowViewModel> FinishedRows { get; set; } = [];
+
+    public bool HasFinishedRows => FinishedRows.Count > 0;
+
+    public string FinishedTitle => FinishedRows.Count == 1 ? "1 série terminée" : $"{FinishedRows.Count} séries terminées";
+
     [ObservableProperty]
     public partial bool IsEmpty { get; set; }
 
@@ -99,6 +108,7 @@ public partial class RecurringViewModel : ViewModelBase, IRefreshablePage
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
             Rows = [];
+            FinishedRows = [];
             IsEmpty = false;
             LoadError = "Les opérations récurrentes n'ont pas pu être lues. Aucune donnée n'a été modifiée.";
             HasLoadError = true;
@@ -113,14 +123,17 @@ public partial class RecurringViewModel : ViewModelBase, IRefreshablePage
         var names = _accountList.ToDictionary(a => a.Id, a => a.Name);
         var categoryNames = _categoryList.ToDictionary(c => c.Id, c => c.Name);
         var states = _accountList.ToDictionary(a => a.Id, a => a.State);
-        Rows = list
+        var rows = list
             .Select(series => new SeriesRowViewModel(
                 series, today, SeriesRules.TouchesArchivedAccount(series, states), names, categoryNames, EditAsync, ChangeStateAsync, DeleteAsync, History,
                 series.Type == BudgetApp.Core.Operations.OperationType.Transfer
                     ? new CategoryLook("blue", "arrows-exchange")
                     : CategoryLooks.For(series.CategoryId, _categoryList.ToDictionary(c => c.Id))))
             .ToList();
-        IsEmpty = Rows.Count == 0;
+        // Les séries terminées sont rangées à part, sous la liste (correction du 2026-11-29) ; les autres gardent leur ordre.
+        Rows = rows.Where(row => !row.IsFinished).ToList();
+        FinishedRows = rows.Where(row => row.IsFinished).ToList();
+        IsEmpty = rows.Count == 0;
         _seriesList = list;
         try
         {

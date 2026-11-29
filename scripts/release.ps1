@@ -9,7 +9,7 @@
     4. Calcule l'empreinte SHA-256 de BudgetApp.exe (BudgetApp.exe.sha256) : l'application la vérifie avant d'installer.
     5. Envoie la branche main, crée l'étiquette vX.Y.Z et la version GitHub avec les deux fichiers.
 
-    Avant de lancer ce script : augmenter <Version> dans le .csproj, noter les changements dans CHANGELOG.md, commiter.
+    Avant de lancer ce script : augmenter <Version> dans le .csproj, commiter.
     Il faut l'outil « gh » connecté à votre compte GitHub (gh auth login) et BudgetApp fermé (les tests recompilent l'application).
 
 .EXAMPLE

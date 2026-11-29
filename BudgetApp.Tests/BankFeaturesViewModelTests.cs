@@ -9,7 +9,6 @@ using BudgetApp.Infrastructure.Budgets;
 using BudgetApp.Infrastructure.Envelopes;
 using BudgetApp.Infrastructure.Operations;
 using BudgetApp.Infrastructure.Recurrences;
-using BudgetApp.Infrastructure.Savings;
 using static BudgetApp.Tests.OperationTestData;
 
 namespace BudgetApp.Tests;
@@ -33,6 +32,30 @@ public sealed class BankFeaturesViewModelTests : IDisposable
     private StatementImportViewModel Import(string text) => new(
         new StatementImportRepository(_db.Database), _db.Accounts.GetAccounts(), _db.Operations.GetOperations(), _db.Categories.GetCategories(),
         "releve.csv", text, () => Today, _log.ShowMessage);
+
+    [Fact]
+    public void Une_mauvaise_colonne_de_montant_donne_un_message_court_et_montant_ou_debit_credit_s_excluent()
+    {
+        // Correction du 2026-11-29 : choisir le libellé comme colonne du montant affichait un énorme texte qui recouvrait la fenêtre.
+        _db.NewAccount("Courant", 100000);
+        var import = Import("Date;Libellé;Débit;Crédit\n24/11/2026;\"Cotisation carte\nFourniture d'une carte de débit\";3,00;\n09/11/2026;Virement reçu;;216,30\n");
+        Assert.Equal(2, import.Lines.Count);
+        Assert.Equal(-1, import.AmountColumn!.Index);
+
+        import.AmountColumn = import.ColumnChoices.Single(c => c.Index == 1); // le libellé, par erreur
+
+        Assert.Equal((-1, -1), (import.DebitColumn!.Index, import.CreditColumn!.Index)); // montant choisi : débit et crédit retirés
+        Assert.Empty(import.Lines);
+        Assert.StartsWith("Aucune ligne n'a pu être lue avec ces colonnes.", import.ProblemText);
+        Assert.Contains("« Cotisation carte Fourniture d'une carte… »", import.ProblemText); // sur une ligne, raccourci
+        Assert.False(import.HasErrors);
+
+        import.DebitColumn = import.ColumnChoices.Single(c => c.Index == 2);
+        import.CreditColumn = import.ColumnChoices.Single(c => c.Index == 3);
+        Assert.Equal(-1, import.AmountColumn!.Index); // débit choisi : montant retiré
+        Assert.Equal(2, import.Lines.Count);
+        Assert.False(import.HasProblem);
+    }
 
     [Fact]
     public void L_import_montre_les_doublons_propose_les_categories_et_enregistre_les_lignes_cochees()
@@ -109,42 +132,6 @@ public sealed class BankFeaturesViewModelTests : IDisposable
 
         page.HideChecked = true;
         Assert.Empty(page.Rows);
-    }
-
-    [Fact]
-    public void Les_objectifs_d_epargne_s_affichent_avec_leur_avancement()
-    {
-        var account = _db.NewAccount("Livret", 150000);
-        var goals = new SavingsGoalRepository(_db.Database);
-        var page = new SavingsViewModel(_db.Accounts, _db.Operations, _db.Categories, new EnvelopeRepository(_db.Database), new FixedClock(Today),
-            _ => Task.FromResult(false), _ => Task.FromResult(false), _log.ShowMessage, _log.Confirm);
-        SavingsGoalFormViewModel? opened = null;
-        page.GoalStore = goals;
-        page.OpenGoalForm = async form =>
-        {
-            opened = form;
-            var closed = false;
-            form.CloseRequested += result => closed = result;
-            await form.SaveCommand.ExecuteAsync(null);
-            Assert.False(closed);
-            Assert.Equal(("Donnez un nom à l'objectif.", "Saisissez le montant à atteindre."), (form.NameError, form.TargetError));
-            form.Name = "Vacances";
-            form.TargetText = "3 000,00";
-            form.TargetDateText = "04/05/2027";
-            await form.SaveCommand.ExecuteAsync(null);
-            return closed;
-        };
-        page.Refresh();
-        Assert.True(page.CanManageGoals);
-        Assert.False(page.HasGoals);
-
-        page.NewGoalCommand.Execute(null);
-
-        Assert.Equal(account.Id, opened!.SelectedAccount!.Id);
-        var row = page.Goals.Single();
-        Assert.Equal(("Vacances", "50,0 %", "1 500,00 € sur 3 000,00 €"), (row.Name, Plain(row.PercentText), Plain(row.AmountsText)));
-        Assert.Equal("Il reste 1 500,00 € : 250,00 € par mois pendant 6 mois.", Plain(row.PlanText));
-        Assert.True(row.IsLate); // le livret n'augmente pas : aucune date estimée, l'objectif est en retard sur son rythme
     }
 
     [Fact]
@@ -251,7 +238,29 @@ public sealed class BankFeaturesViewModelTests : IDisposable
         Assert.False(page.Rows.Single().HasCarry);
         page.NextPeriodCommand.Execute(null);
         var december = page.Rows.Single();
-        Assert.Equal(("380,00 €", "300,00 € + report 80,00 €"), (Plain(december.BudgetText), Plain(december.CarryText)));
+        Assert.Equal(("300,00 €", "300,00 € + report 80,00 € = 380,00 € disponibles"), (Plain(december.BudgetText), Plain(december.CarryText)));
+    }
+
+    [Fact]
+    public void Un_budget_depasse_a_cause_du_report_le_dit_sur_la_page_budgets_et_sur_les_economies()
+    {
+        // Correction du 2026-11-29 : la page Budgets disait « dépassé » et la page Économies « économisé » pour la même catégorie, sans explication.
+        var account = _db.NewAccount("Courant", 100000);
+        var food = NewCategory("Restaurants");
+        var budgets = new BudgetRepository(_db.Database);
+        budgets.SetBudget(food.Id, BudgetPeriodKind.Monthly, Money.FromCents(30000), D(2026, 9, 1));
+        budgets.SetRollover(food.Id, BudgetPeriodKind.Monthly, true, D(2026, 10, 15));
+        _db.SaveExpense(account.Id, 38000, food.Id, D(2026, 10, 10)); // octobre dépassé de 80,00 € : report de −80,00 € sur novembre
+        _db.SaveExpense(account.Id, 25000, food.Id, D(2026, 11, 2));
+
+        var row = new BudgetsViewModel(budgets, _db.Categories, _db.Operations, new FixedClock(Today), _ => Task.FromResult(false), _log.ShowMessage, _log.Confirm)
+            .Rows.Single();
+        Assert.Equal(("300,00 €", "Dépassé de 30,00 €", "Dépassé de 30,00 €"), (Plain(row.BudgetText), Plain(row.BalanceText), Plain(row.HomeCaption)));
+        Assert.Equal("300,00 € - report 80,00 € = 220,00 € disponibles", Plain(row.CarryText));
+
+        var savings = new BudgetSavingsViewModel(_db.Operations, _db.Accounts, _db.Categories, budgets, new FixedClock(Today));
+        var item = savings.CategorySavings.Single();
+        Assert.Equal("Avec le report des mois précédents (-80,00 €), page Budgets : dépassé de 30,00 €.", Plain(item.CarryNote));
     }
 
     [Fact]

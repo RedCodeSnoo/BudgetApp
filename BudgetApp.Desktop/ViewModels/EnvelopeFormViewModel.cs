@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Categories;
 using BudgetApp.Core.Envelopes;
 using BudgetApp.Core.Monetary;
@@ -14,8 +15,9 @@ using Microsoft.Data.Sqlite;
 namespace BudgetApp.Desktop.ViewModels;
 
 /// <summary>
-/// Formulaire d'une enveloppe (§7.5) : nom, objectif et date cible facultatifs, catégorie dont les nouvelles dépenses sont proposées dans
-/// l'enveloppe (règle facultative, jamais rétroactive). Les règles viennent de <c>Core</c> (<see cref="EnvelopeRules"/>) et du dépôt.
+/// Formulaire d'un projet (refonte des enveloppes du 2026-11-29) : nom, compte sur lequel l'argent est mis de côté, objectif et date cible
+/// facultatifs, catégorie dont les nouvelles dépenses sont proposées dans le projet (règle facultative, jamais rétroactive). Les règles viennent
+/// de <c>Core</c> (<see cref="EnvelopeRules"/>) et du dépôt.
 /// </summary>
 public partial class EnvelopeFormViewModel : ViewModelBase
 {
@@ -29,14 +31,27 @@ public partial class EnvelopeFormViewModel : ViewModelBase
         IReadOnlyList<Category> categories,
         Envelope? editing,
         Func<DateOnly> today,
-        Func<string, string, Task> showMessage)
+        Func<string, string, Task> showMessage,
+        IReadOnlyList<Account>? accounts = null,
+        IReadOnlySet<long>? savingsAccountIds = null)
     {
         _repository = repository;
         _editing = editing;
         _today = today;
         _showMessage = showMessage;
 
-        Title = editing is null ? "Nouvelle enveloppe" : "Modifier l'enveloppe";
+        Title = editing is null ? "Nouveau projet" : "Modifier le projet";
+        // Comptes proposés : les comptes actifs, ceux d'épargne d'abord ; le compte actuel du projet reste proposé même s'il est archivé.
+        var savings = savingsAccountIds ?? new HashSet<long>();
+        AccountChoices = new[] { FilterChoiceViewModel.All("Aucun (à choisir plus tard)") }
+            .Concat((accounts ?? [])
+                .Where(a => a.State == AccountState.Active || a.Id == editing?.AccountId)
+                .OrderBy(a => savings.Contains(a.Id) ? 0 : 1)
+                .Select(a => FilterChoiceViewModel.ForId(a.State == AccountState.Archived ? a.Name + " (archivé)" : a.Name, a.Id)))
+            .ToList();
+        SelectedAccount = editing is not null
+            ? AccountChoices.FirstOrDefault(c => c.Id is not null && c.Id == editing.AccountId) ?? AccountChoices[0]
+            : AccountChoices.FirstOrDefault(c => c.Id is { } id && savings.Contains(id)) ?? AccountChoices.Skip(1).FirstOrDefault() ?? AccountChoices[0];
         RuleChoices = new[] { FilterChoiceViewModel.All("Aucune") }
             .Concat(categories
                 .Where(c => c.Kind == CategoryKind.Expense && (c.State == CategoryState.Active || c.Id == editing?.RuleCategoryId))
@@ -53,6 +68,18 @@ public partial class EnvelopeFormViewModel : ViewModelBase
     public string Title { get; }
 
     public IReadOnlyList<FilterChoiceViewModel> RuleChoices { get; }
+
+    /// <summary>Compte sur lequel l'argent du projet est mis de côté.</summary>
+    public IReadOnlyList<FilterChoiceViewModel> AccountChoices { get; }
+
+    [ObservableProperty]
+    public partial FilterChoiceViewModel? SelectedAccount { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAccountError))]
+    public partial string AccountError { get; set; } = string.Empty;
+
+    public bool HasAccountError => AccountError.Length > 0;
 
     [ObservableProperty]
     public partial string Name { get; set; } = string.Empty;
@@ -96,7 +123,7 @@ public partial class EnvelopeFormViewModel : ViewModelBase
     [RelayCommand]
     private async Task SaveAsync()
     {
-        NameError = TargetError = TargetDateError = RuleError = string.Empty;
+        NameError = TargetError = TargetDateError = RuleError = AccountError = string.Empty;
         var invalid = false;
 
         Money? target = null;
@@ -131,7 +158,7 @@ public partial class EnvelopeFormViewModel : ViewModelBase
         if (invalid)
             return;
 
-        var input = new EnvelopeInput(Name, _editing?.ColorKey, target, targetDate, SelectedRule?.Id);
+        var input = new EnvelopeInput(Name, _editing?.ColorKey, target, targetDate, SelectedRule?.Id, SelectedAccount?.Id);
         EnvelopeSaveResult result;
         try
         {
@@ -139,7 +166,7 @@ public partial class EnvelopeFormViewModel : ViewModelBase
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
-            await _showMessage("Enveloppe non enregistrée", "L'enveloppe n'a pas pu être enregistrée. Rien n'a été modifié.");
+            await _showMessage("Projet non enregistré", "Le projet n'a pas pu être enregistré. Rien n'a été modifié.");
             return;
         }
 
@@ -149,16 +176,19 @@ public partial class EnvelopeFormViewModel : ViewModelBase
                 CloseRequested?.Invoke(true);
                 break;
             case EnvelopeSaveStatus.DuplicateName:
-                NameError = "Une enveloppe porte déjà ce nom.";
+                NameError = "Un projet porte déjà ce nom.";
                 break;
             case EnvelopeSaveStatus.RuleCategoryTaken:
-                RuleError = "Cette catégorie sert déjà de règle à une autre enveloppe.";
+                RuleError = "Cette catégorie sert déjà de règle à un autre projet.";
+                break;
+            case EnvelopeSaveStatus.AccountInvalid:
+                AccountError = "Ce compte n'existe plus ou est archivé. Choisissez un compte actif.";
                 break;
             case EnvelopeSaveStatus.RuleCategoryInvalid:
                 RuleError = "Cette catégorie n'existe plus ou n'est pas une catégorie de dépense.";
                 break;
             case EnvelopeSaveStatus.NotFound:
-                await _showMessage("Enveloppe introuvable", "Cette enveloppe n'existe plus. La liste a été actualisée.");
+                await _showMessage("Projet introuvable", "Ce projet n'existe plus. La liste a été actualisée.");
                 CloseRequested?.Invoke(true);
                 break;
             default:

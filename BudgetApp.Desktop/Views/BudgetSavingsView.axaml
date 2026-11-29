@@ -52,6 +52,8 @@
                             <Run Text=" · " />
                             <Run Text="{Binding RespectedText}" />
                         </TextBlock>
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                                   IsVisible="{Binding HasCarryNote}" Text="{Binding CarryNote}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <TextBlock Text="{Binding SavedText}" FontWeight="Bold" FontSize="16" HorizontalAlignment="Right"

@@ -104,6 +104,11 @@ public sealed partial class OperationRowViewModel : ViewModelBase
     /// <summary>L'opération est pointée (vue sur le relevé de la banque) sur au moins un de ses comptes.</summary>
     public bool IsChecked { get; init; }
 
+    /// <summary>Le projet de l'opération (dépense payée pour un projet, virement de mise de côté ou de reprise), ou vide.</summary>
+    public string ProjectName { get; init; } = string.Empty;
+
+    public bool HasProject => ProjectName.Length > 0;
+
     /// <summary>Un compte de l'opération est archivé : elle n'est ni modifiable ni supprimable tant qu'il l'est (§7.4).</summary>
     public bool IsLocked { get; }
 

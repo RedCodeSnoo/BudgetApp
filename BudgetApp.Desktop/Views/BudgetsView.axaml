@@ -36,10 +36,8 @@
                         </TextBlock>
                         <TextBlock HorizontalAlignment="Right" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" IsVisible="{Binding HasCarry}"
                                    Text="{Binding CarryText}" />
-                        <TextBlock HorizontalAlignment="Right" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" IsVisible="{Binding HasBudget}">
-                            <Run Text="Reste " />
-                            <Run Text="{Binding RemainingText}" />
-                        </TextBlock>
+                        <TextBlock HorizontalAlignment="Right" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" IsVisible="{Binding HasBudget}"
+                                   Text="{Binding BalanceText}" />
                     </StackPanel>
 
                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">

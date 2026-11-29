@@ -83,7 +83,8 @@ public sealed partial class ImportLineViewModel : ViewModelBase
 /// </summary>
 public partial class StatementImportViewModel : ViewModelBase
 {
-    private const int MaxPreviewErrors = 20;
+    private const int MaxPreviewErrors = 3;
+    private bool _syncingColumns;
 
     private readonly StatementImportRepository _import;
     private readonly IReadOnlyList<Operation> _operations;
@@ -217,11 +218,38 @@ public partial class StatementImportViewModel : ViewModelBase
 
     partial void OnDescriptionColumnChanged(ColumnChoice? value) => Read();
 
-    partial void OnAmountColumnChanged(ColumnChoice? value) => Read();
+    // Un fichier a soit une colonne « montant » (+ ou −), soit deux colonnes « débit » et « crédit » : choisir l'une vide l'autre (correction du
+    // 2026-11-29 : les deux à la fois rendaient toutes les lignes illisibles).
+    partial void OnAmountColumnChanged(ColumnChoice? value)
+    {
+        if (!_syncingColumns && value is { Index: >= 0 })
+        {
+            _syncingColumns = true;
+            DebitColumn = Column(null);
+            CreditColumn = Column(null);
+            _syncingColumns = false;
+        }
 
-    partial void OnDebitColumnChanged(ColumnChoice? value) => Read();
+        if (!_syncingColumns)
+            Read();
+    }
 
-    partial void OnCreditColumnChanged(ColumnChoice? value) => Read();
+    partial void OnDebitColumnChanged(ColumnChoice? value) => OnDebitOrCreditChanged(value);
+
+    partial void OnCreditColumnChanged(ColumnChoice? value) => OnDebitOrCreditChanged(value);
+
+    private void OnDebitOrCreditChanged(ColumnChoice? value)
+    {
+        if (!_syncingColumns && value is { Index: >= 0 } && AmountColumn is { Index: >= 0 })
+        {
+            _syncingColumns = true;
+            AmountColumn = Column(null);
+            _syncingColumns = false;
+        }
+
+        if (!_syncingColumns)
+            Read();
+    }
 
     [RelayCommand]
     private void Cancel() => CloseRequested?.Invoke(false);
@@ -309,12 +337,22 @@ public partial class StatementImportViewModel : ViewModelBase
         }
 
         _lines = read.Lines;
-        ProblemText = read.Lines.Count == 0 && read.Errors.Count == 0 ? "Aucune opération n'a été trouvée dans ce fichier." : string.Empty;
-        ErrorsText = read.Errors.Count == 0
-            ? string.Empty
-            : $"{read.Errors.Count} ligne(s) illisible(s), non importée(s) : "
-              + string.Join(" ; ", read.Errors.Take(MaxPreviewErrors).Select(e => $"ligne {e.LineNumber} : {e.Message}"))
-              + (read.Errors.Count > MaxPreviewErrors ? " ; …" : ".");
+        if (read.Lines.Count == 0 && read.Errors.Count > 0)
+        {
+            // Aucune ligne lisible : c'est presque toujours une mauvaise colonne choisie, pas un fichier abîmé.
+            ProblemText = "Aucune ligne n'a pu être lue avec ces colonnes. Vérifiez la colonne de la date et celle du montant (ou du débit et du crédit) : "
+                + "elle doit contenir des montants comme « -12,50 ». Exemple : ligne " + read.Errors[0].LineNumber + ", " + read.Errors[0].Message + ".";
+            ErrorsText = string.Empty;
+        }
+        else
+        {
+            ProblemText = read.Lines.Count == 0 ? "Aucune opération n'a été trouvée dans ce fichier." : string.Empty;
+            ErrorsText = read.Errors.Count == 0
+                ? string.Empty
+                : $"{read.Errors.Count} ligne(s) illisible(s), non importée(s) : "
+                  + string.Join(" ; ", read.Errors.Take(MaxPreviewErrors).Select(e => $"ligne {e.LineNumber}, {e.Message}"))
+                  + (read.Errors.Count > MaxPreviewErrors ? " ; …" : ".");
+        }
         Plan();
     }
 

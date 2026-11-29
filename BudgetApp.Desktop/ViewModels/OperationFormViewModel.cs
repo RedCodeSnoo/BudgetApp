@@ -39,6 +39,8 @@ public partial class OperationFormViewModel : ViewModelBase
     private IReadOnlyList<Envelope> _envelopes = [];
     private bool _envelopeTouched;
     private bool _settingEnvelope;
+    private bool _envelopesEnabled;
+    private long? _savedProjectId;
 
     private OperationFormViewModel(
         OperationRepository repository,
@@ -326,7 +328,7 @@ public partial class OperationFormViewModel : ViewModelBase
     /// <summary>« Solde constaté » pour un ajustement, « Montant » sinon.</summary>
     public string AmountLabel => IsAdjustment ? "Solde constaté" : "Montant";
 
-    /// <summary>Choix d'enveloppe (§7.5) : « Aucune » puis les enveloppes ; vide tant que <see cref="EnableEnvelopes"/> n'est pas appelé.</summary>
+    /// <summary>Choix du projet d'une dépense : « Aucun » puis les projets ; vide tant que <see cref="EnableEnvelopes"/> n'est pas appelé.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowEnvelope))]
     public partial IReadOnlyList<FilterChoiceViewModel> EnvelopeChoices { get; set; } = [];
@@ -334,8 +336,54 @@ public partial class OperationFormViewModel : ViewModelBase
     [ObservableProperty]
     public partial FilterChoiceViewModel? SelectedEnvelope { get; set; }
 
-    /// <summary>Le choix d'enveloppe n'apparaît que pour une dépense, et seulement s'il existe au moins une enveloppe (décision D12.4).</summary>
+    /// <summary>Le choix de projet n'apparaît que pour une dépense, et seulement s'il existe au moins un projet (décision D12.4).</summary>
     public bool ShowEnvelope => EnvelopeChoices.Count > 1 && _type == OperationType.Expense;
+
+    /// <summary>
+    /// Reprendre la dépense sur le compte du projet (refonte du 2026-11-29) : cochée par défaut pour une nouvelle dépense ; un virement du compte
+    /// du projet vers le compte qui paie est alors créé et suit la dépense.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool TakeFromProject { get; set; } = true;
+
+    /// <summary>La case n'apparaît que si le projet a un compte et que ce n'est pas le compte qui paie.</summary>
+    public bool ShowTakeFromProject =>
+        ShowEnvelope && SelectedProject() is { } project && SelectedAccount?.Id is { } paying && ProjectRules.CanTakeFromProject(project, paying);
+
+    public string TakeFromProjectText => SelectedProject() is { AccountId: { } account }
+        ? $"Reprendre ce montant sur « {ProjectAccountLabel(account)} » (virement automatique vers « {SelectedAccount?.Label} »)"
+        : string.Empty;
+
+    /// <summary>Projets du compte qui reçoit un virement : le virement peut mettre cet argent de côté pour l'un d'eux.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSavingProject))]
+    public partial IReadOnlyList<FilterChoiceViewModel> SavingProjectChoices { get; set; } = [];
+
+    [ObservableProperty]
+    public partial FilterChoiceViewModel? SelectedSavingProject { get; set; }
+
+    public bool ShowSavingProject => IsTransfer && !IsKept && SavingProjectChoices.Count > 1;
+
+    private Envelope? SelectedProject() => SelectedEnvelope?.Id is { } id ? _envelopes.FirstOrDefault(e => e.Id == id) : null;
+
+    private string ProjectAccountLabel(long accountId) => AccountChoices.FirstOrDefault(c => c.Id == accountId)?.Label ?? "le compte du projet";
+
+    private void RefreshProjectChoices()
+    {
+        OnPropertyChanged(nameof(ShowTakeFromProject));
+        OnPropertyChanged(nameof(TakeFromProjectText));
+        if (!_envelopesEnabled)
+            return;
+        var destination = SelectedDestination?.Id;
+        var previous = SelectedSavingProject?.Id ?? _savedProjectId;
+        SavingProjectChoices = new[] { FilterChoiceViewModel.All("Aucun") }
+            .Concat(_envelopes.Where(e => e.AccountId is { } account && account == destination).Select(e => FilterChoiceViewModel.ForId(e.Name, e.Id)))
+            .ToList();
+        SelectedSavingProject = SavingProjectChoices.FirstOrDefault(c => c.Id is not null && c.Id == previous) ?? SavingProjectChoices[0];
+        _savedProjectId = null;
+    }
+
+    partial void OnSelectedDestinationChanged(FilterChoiceViewModel? value) => RefreshProjectChoices();
 
     /// <summary>
     /// Propose l'affectation à une enveloppe (phase 12). Pour une dépense modifiée, son enveloppe actuelle est choisie ; pour une nouvelle dépense,
@@ -345,7 +393,8 @@ public partial class OperationFormViewModel : ViewModelBase
     {
         ArgumentNullException.ThrowIfNull(envelopes);
         _envelopes = envelopes;
-        EnvelopeChoices = new[] { FilterChoiceViewModel.All("Aucune") }
+        _envelopesEnabled = true;
+        EnvelopeChoices = new[] { FilterChoiceViewModel.All("Aucun") }
             .Concat(envelopes.Select(envelope => FilterChoiceViewModel.ForId(envelope.Name, envelope.Id)))
             .ToList();
 
@@ -355,6 +404,10 @@ public partial class OperationFormViewModel : ViewModelBase
             try
             {
                 current = _repository.GetEnvelopeOf(_editing.Id);
+                if (_editing.Type == OperationType.Expense)
+                    TakeFromProject = _repository.HasProjectRefund(_editing.Id);
+                else if (_editing.Type == OperationType.Transfer)
+                    _savedProjectId = _repository.GetSavedProjectOf(_editing.Id);
             }
             catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
             {
@@ -367,12 +420,15 @@ public partial class OperationFormViewModel : ViewModelBase
         SetEnvelope(current);
         if (_editing is null)
             ApplyEnvelopeRule();
+        RefreshProjectChoices();
     }
 
     partial void OnSelectedEnvelopeChanged(FilterChoiceViewModel? value)
     {
         if (!_settingEnvelope)
             _envelopeTouched = true;
+        OnPropertyChanged(nameof(ShowTakeFromProject));
+        OnPropertyChanged(nameof(TakeFromProjectText));
     }
 
     partial void OnSelectedCategoryChanged(FilterChoiceViewModel? value) => ApplyEnvelopeRule();
@@ -505,7 +561,12 @@ public partial class OperationFormViewModel : ViewModelBase
         UpdatePartsSummary();
     }
 
-    partial void OnSelectedAccountChanged(FilterChoiceViewModel? value) => UpdateAdjustmentSummary();
+    partial void OnSelectedAccountChanged(FilterChoiceViewModel? value)
+    {
+        UpdateAdjustmentSummary();
+        OnPropertyChanged(nameof(ShowTakeFromProject));
+        OnPropertyChanged(nameof(TakeFromProjectText));
+    }
 
     [RelayCommand]
     private void Cancel() => CloseRequested?.Invoke(false);
@@ -606,7 +667,11 @@ public partial class OperationFormViewModel : ViewModelBase
             {
                 var categoryId = ShowCategory ? SelectedCategory?.Id : null;
                 var input = new OperationInput(_type, date, Description, amount.Value, accountId, destinationId, categoryId, Note, null, null);
-                var envelope = ShowEnvelope ? new EnvelopeChoice(SelectedEnvelope?.Id) : null;
+                EnvelopeChoice? envelope = null;
+                if (ShowEnvelope)
+                    envelope = new EnvelopeChoice(SelectedEnvelope?.Id, ShowTakeFromProject && TakeFromProject);
+                else if (_type == OperationType.Transfer && _envelopesEnabled)
+                    envelope = new EnvelopeChoice(ShowSavingProject ? SelectedSavingProject?.Id : null);
                 result = _editing is null
                     ? _repository.CreateOperation(input, today, envelope, parts)
                     : _repository.UpdateOperation(_editing.Id, input, today, envelope, parts);
@@ -643,7 +708,13 @@ public partial class OperationFormViewModel : ViewModelBase
                 PartsError = OperationMessages.ForSplits(result.SplitErrors);
                 break;
             case OperationSaveStatus.EnvelopeMissing:
-                GeneralError = "L'enveloppe choisie n'existe plus. Choisissez-en une autre ou « Aucune ».";
+                GeneralError = "Le projet choisi n'existe plus. Choisissez-en un autre ou « Aucun ».";
+                break;
+            case OperationSaveStatus.ProjectRefundRefused:
+                GeneralError = "Le virement de reprise sur le compte du projet est impossible (compte archivé ?). Décochez « Reprendre ce montant » ou choisissez un autre projet.";
+                break;
+            case OperationSaveStatus.ProjectNotOnDestination:
+                GeneralError = "Ce projet n'est pas sur le compte qui reçoit le virement. Choisissez un projet de ce compte, ou « Aucun ».";
                 break;
             default:
                 // Changement de type interdit ou virement dans un état inattendu : impossible depuis ce formulaire, mais jamais silencieux.
@@ -693,6 +764,8 @@ public partial class OperationFormViewModel : ViewModelBase
         OnPropertyChanged(nameof(AmountLabel));
         OnPropertyChanged(nameof(ShowEnvelope));
         OnPropertyChanged(nameof(ShowParts));
+        OnPropertyChanged(nameof(ShowSavingProject));
+        OnPropertyChanged(nameof(ShowTakeFromProject));
 
         // Les catégories des sous-opérations suivent le type : une catégorie devenue incompatible est retirée (à choisir de nouveau).
         foreach (var part in Parts)

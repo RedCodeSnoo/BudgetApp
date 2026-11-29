@@ -41,10 +41,10 @@
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="4">
                 <CheckBox IsChecked="{Binding MarkChecked}" AutomationProperties.Name="Marquer comme vues sur le relevé">
-                    <TextBlock Text="Marquer ces opérations comme « vues sur le relevé »" TextWrapping="Wrap" FontWeight="SemiBold" />
+                    <TextBlock Text="Marquer ces opérations comme pointées" TextWrapping="Wrap" FontWeight="SemiBold" />
                 </CheckBox>
                 <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" Margin="28,0,0,0"
-                           Text="Elles viennent de la banque, elles sont donc sûres : elles reçoivent le badge « Pointée ». Cela sert au rapprochement (page Comptes, bouton liste) pour vérifier que votre solde est le même que celui de la banque. Sans importance si vous n'utilisez pas le rapprochement." />
+                           Text="« Pointée » = vue sur le relevé de la banque. Ça ne sert qu'à vérifier que le solde de l'application est le même que celui de la banque (page Comptes, bouton « Pointer et rapprocher »). Si vous ne le faites pas, laissez cette case telle quelle : elle ne change rien d'autre." />
             </StackPanel>
         </Grid>
 
@@ -66,7 +66,7 @@
                         <ComboBox ItemsSource="{Binding ColumnChoices}" SelectedItem="{Binding DescriptionColumn}" ItemTemplate="{StaticResource ColumnTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Colonne du libellé" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Spacing="4">
-                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Montant signé" />
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Montant (+ ou −)" />
                         <ComboBox ItemsSource="{Binding ColumnChoices}" SelectedItem="{Binding AmountColumn}" ItemTemplate="{StaticResource ColumnTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Colonne du montant" />
                     </StackPanel>
                     <StackPanel Grid.Column="3" Spacing="4">
@@ -81,7 +81,7 @@
             </StackPanel>
         </Border>
 
-        <Border Grid.Row="3" Classes="card" Padding="8">
+        <Border Grid.Row="3" Classes="card" Padding="8" MinHeight="200">
             <Grid RowDefinitions="Auto,*">
                 <Grid ColumnDefinitions="*,Auto" Margin="6,0,0,6">
                     <StackPanel Spacing="2">
@@ -125,8 +125,9 @@
 
         <StackPanel Grid.Row="4" Spacing="6">
             <TextBlock Text="{Binding SummaryText}" TextWrapping="Wrap" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding ErrorsText}" IsVisible="{Binding HasErrors}" TextWrapping="Wrap" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" />
-            <TextBlock Text="{Binding ProblemText}" IsVisible="{Binding HasProblem}" TextWrapping="Wrap"
+            <TextBlock Text="{Binding ErrorsText}" IsVisible="{Binding HasErrors}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                       Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" />
+            <TextBlock Text="{Binding ProblemText}" IsVisible="{Binding HasProblem}" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis"
                        Foreground="{DynamicResource DangerTextBrush}" />
             <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
                        Text="Une sortie d'argent devient une dépense, une entrée un revenu. Attention : un virement entre deux de vos comptes apparaît ici comme une dépense ou un revenu ; décochez-le si vous l'avez déjà saisi comme virement. Rien n'est enregistré avant « Importer »." />

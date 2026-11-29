@@ -43,6 +43,20 @@ public partial class MainWindow : Window
         MinimizeButton.Click += (_, _) => WindowState = WindowState.Minimized;
         MaximizeButton.Click += (_, _) => ToggleMaximized();
         CloseButton.Click += (_, _) => Close();
+
+        // Une page ouverte depuis le menu commence toujours en haut (correction du 2026-11-29) : avant, elle gardait la position de défilement
+        // de la page précédente, et le titre et les filtres étaient cachés.
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is MainViewModel main)
+            {
+                main.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(MainViewModel.CurrentPage))
+                        PageScroller.Offset = new Vector(0, 0);
+                };
+            }
+        };
     }
 
     private void OnTitleBarPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)

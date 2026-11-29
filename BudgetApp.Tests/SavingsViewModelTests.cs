@@ -200,7 +200,7 @@ public class SavingsViewModelTests
         Assert.Equal("125,00 €", Plain(page.Envelopes[0].AmountText));
 
         await page.Envelopes[0].WithdrawCommand.ExecuteAsync(null);
-        Assert.Equal("Un retrait ne peut pas dépasser le disponible de l'enveloppe.", refusal);
+        Assert.Equal("Vous ne pouvez pas libérer plus que l'argent mis de côté pour ce projet.", refusal);
         Assert.Equal("75,00 €", Plain(page.Envelopes[0].AmountText));
         Assert.Equal(3, page.Envelopes[0].History.Count);
     }
@@ -230,7 +230,7 @@ public class SavingsViewModelTests
         await page.Envelopes[0].DeleteCommand.ExecuteAsync(null);
         Assert.Empty(page.Envelopes);
         Assert.Single(h.Db.Operations.GetOperations());
-        Assert.Contains("conservées", h.Log.Confirmations[^1].Message);
+        Assert.Contains("restent dans vos comptes", h.Log.Confirmations[^1].Message);
     }
 
     [Fact]

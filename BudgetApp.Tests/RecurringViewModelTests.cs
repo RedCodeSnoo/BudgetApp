@@ -340,9 +340,15 @@ public class RecurringViewModelTests
             new SeriesInput(OperationType.Income, "Prime", Money.FromCents(1000), account.Id, null, null, null, D(2026, 9, 1), D(2026, 10, 1), Recurrence.Monthly), Today);
         Assert.True(result.IsSaved);
 
-        var row = h.Page().Rows[0];
+        var page = h.Page();
+        Assert.Empty(page.Rows); // rangée à part, dans la section repliée « séries terminées » (correction du 2026-11-29)
+        Assert.Equal("1 série terminée", page.FinishedTitle);
+        var row = Assert.Single(page.FinishedRows);
 
         Assert.Equal("Terminée", row.StateText);
+        Assert.True(row.IsFinished);
+        Assert.False(row.CanSuspend); // plus rien à suspendre ni à arrêter
+        Assert.False(row.CanStop);
         Assert.StartsWith("+", row.AmountText);
         Assert.Equal("Tous les mois, jusqu'au 01/10/2026", row.RecurrenceText);
     }

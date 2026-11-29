@@ -7,11 +7,11 @@ using BudgetApp.Core.Operations;
 using BudgetApp.Core.Periods;
 using BudgetApp.Core.Recurrences;
 using BudgetApp.Core.Reports;
-using BudgetApp.Core.Savings;
 
 namespace BudgetApp.Tests;
 
-// Pointage et rapprochement, calendrier des échéances et abonnements, objectifs d'épargne, report de budget, flux de l'argent (2026-11-25).
+// Pointage et rapprochement, calendrier des échéances et abonnements, report de budget, flux de l'argent (2026-11-25). Les objectifs d'épargne
+// sont devenus des projets le 2026-11-29 (ProjectsTests).
 public class BankFeaturesTests
 {
     private static DateOnly D(int y, int m, int d) => new(y, m, d);
@@ -113,82 +113,7 @@ public class BankFeaturesTests
         Assert.Equal([D(2026, 11, 30)], SeriesRules.NextOccurrences(monthly with { EndDate = D(2026, 12, 15) }, Today, 5, false));
     }
 
-    // ----- Objectifs d'épargne -----
-
     private static readonly IReadOnlyDictionary<long, AccountState> Accounts = new Dictionary<long, AccountState> { [1] = AccountState.Active, [2] = AccountState.Archived };
-
-    [Fact]
-    public void Un_objectif_valide_a_un_nom_un_montant_positif_une_date_future_et_un_compte_actif()
-    {
-        Assert.True(SavingsGoalRules.Validate(new SavingsGoalInput(" Vacances ", 1, Money.FromCents(1), D(2026, 11, 26)), Today, Accounts).IsValid);
-        Assert.Equal("Vacances", SavingsGoalRules.Validate(new SavingsGoalInput(" Vacances ", 1, Money.FromCents(1), null), Today, Accounts).Valid!.Name);
-
-        var errors = SavingsGoalRules.Validate(new SavingsGoalInput(" ", 2, Money.Zero, Today), Today, Accounts).Errors;
-        Assert.Equal([SavingsGoalError.NameEmpty, SavingsGoalError.TargetNotPositive, SavingsGoalError.TargetDateNotFuture, SavingsGoalError.AccountArchived], errors);
-        Assert.Equal([SavingsGoalError.NameTooLong, SavingsGoalError.AccountMissing],
-            SavingsGoalRules.Validate(new SavingsGoalInput(new string('a', 61), 5, Money.FromCents(-1), null), Today, Accounts).Errors.Where(e => e != SavingsGoalError.TargetNotPositive));
-    }
-
-    [Fact]
-    public void L_avancement_donne_le_reste_le_versement_mensuel_et_la_date_estimee()
-    {
-        var account = A(1, 100000);
-        var ops = new[]
-        {
-            Op(1, OperationType.Transfer, 30000, D(2026, 9, 1), account: 3, destination: 1),
-            Op(2, OperationType.Transfer, 30000, D(2026, 10, 1), account: 3, destination: 1),
-            Op(3, OperationType.Transfer, 30000, D(2026, 11, 1), account: 3, destination: 1),
-            Op(4, OperationType.Transfer, 99999, D(2026, 12, 1), account: 3, destination: 1),
-        };
-        var goal = new SavingsGoal(1, "Voiture", 1, Money.FromCents(500000), D(2027, 5, 25), Today);
-
-        var progress = SavingsGoalRules.Evaluate(goal, account, ops, Today);
-
-        Assert.Equal(190000, progress.Balance.Cents);
-        Assert.Equal(380, progress.PercentTenths);
-        Assert.Equal(310000, progress.Remaining.Cents);
-        Assert.Equal(6, progress.MonthsLeft);
-        Assert.Equal(51667, progress.MonthlyNeeded!.Value.Cents); // 3 100,00 ÷ 6 arrondi au centime supérieur
-        Assert.Equal(30000, progress.AverageMonthlyGrowth.Cents);
-        Assert.Equal(D(2027, 10, 25), progress.ProjectedDate); // 3 100,00 ÷ 300,00 = 10,33 → 11 mois
-        Assert.False(progress.Reached || progress.Overdue);
-    }
-
-    [Fact]
-    public void Un_objectif_atteint_ou_depasse_ou_en_retard()
-    {
-        var account = A(1, 500000);
-        var reached = SavingsGoalRules.Evaluate(new SavingsGoal(1, "x", 1, Money.FromCents(400000), D(2026, 12, 1), Today), account, [], Today);
-        Assert.Equal((true, 1000L, 0L, (int?)null, (DateOnly?)null), (reached.Reached, reached.PercentTenths, reached.Remaining.Cents, reached.MonthsLeft, reached.ProjectedDate));
-
-        var almost = SavingsGoalRules.Evaluate(new SavingsGoal(1, "x", 1, Money.FromCents(500001), null, Today), account, [], Today);
-        Assert.Equal((false, 999L, 1L), (almost.Reached, almost.PercentTenths, almost.Remaining.Cents));
-        Assert.Null(almost.ProjectedDate); // aucune croissance : pas de date estimée
-
-        var overdue = SavingsGoalRules.Evaluate(new SavingsGoal(1, "x", 1, Money.FromCents(900000), D(2026, 11, 1), D(2026, 1, 1)), account, [], Today);
-        Assert.True(overdue.Overdue);
-        Assert.Null(overdue.MonthlyNeeded);
-
-        var negative = SavingsGoalRules.Evaluate(new SavingsGoal(1, "x", 1, Money.FromCents(1000), null, Today), A(1, -5000), [], Today);
-        Assert.Equal((0L, 6000L), (negative.PercentTenths, negative.Remaining.Cents));
-    }
-
-    [Theory]
-    [InlineData(2026, 1, 15, 2026, 3, 15, 2)]
-    [InlineData(2026, 1, 15, 2026, 3, 14, 1)]
-    [InlineData(2026, 1, 31, 2026, 2, 28, 1)]
-    [InlineData(2028, 1, 31, 2028, 2, 29, 1)]
-    [InlineData(2026, 12, 20, 2027, 1, 5, 0)]
-    [InlineData(2026, 11, 25, 2026, 11, 30, 0)]
-    public void Les_mois_restants_comptent_les_mois_entiers(int y1, int m1, int d1, int y2, int m2, int d2, int months) =>
-        Assert.Equal(months, SavingsGoalRules.MonthsBetween(D(y1, m1, d1), D(y2, m2, d2)));
-
-    [Fact]
-    public void Moins_d_un_mois_avant_la_date_demande_tout_le_reste_ce_mois_ci()
-    {
-        var progress = SavingsGoalRules.Evaluate(new SavingsGoal(1, "x", 1, Money.FromCents(10000), D(2026, 12, 10), Today), A(1), [], Today);
-        Assert.Equal((1, 10000L), (progress.MonthsLeft, progress.MonthlyNeeded!.Value.Cents));
-    }
 
     // ----- Report de budget -----
 
@@ -384,14 +309,16 @@ public class BankFeaturesTests
         var wallet = Forecast(ops, account: 2);
 
         Assert.Equal(3000, wallet.RealBalance.Cents);
-        Assert.All(wallet.Months, m => Assert.Equal((10000L, 9000L), (m.TransfersIn.Cents, m.EstimatedExpense.Cents)));
-        Assert.Equal(7000, wallet.ForecastBalance.Cents); // + 10,00 € par mois (novembre, décembre, janvier, février)
+        // Fin novembre (le 25, 5 jours restants sur 30) : seule la part des jours restants est prévue (correction du 2026-11-29), puis le mois entier.
+        Assert.Equal((1667L, 1500L), (wallet.Months[0].TransfersIn.Cents, wallet.Months[0].EstimatedExpense.Cents));
+        Assert.All(wallet.Months.Skip(1), m => Assert.Equal((10000L, 9000L), (m.TransfersIn.Cents, m.EstimatedExpense.Cents)));
+        Assert.Equal(3000 + 167 + 3 * 1000, wallet.ForecastBalance.Cents); // le porte-monnaie ne baisse plus : + 10,00 € par mois complet
         Assert.Empty(wallet.Alerts);
         Assert.Contains(wallet.Events, e => e.Type == OperationType.Transfer && e.Source == ForecastSource.Estimate);
 
         // Vue globale : le virement passe d'un compte à l'autre, le total ne change pas à cause de lui.
         var all = Forecast(ops, account: null);
-        Assert.Equal((-27000L, -27000L - 4 * 9000L), (all.RealBalance.Cents, all.ForecastBalance.Cents));
+        Assert.Equal((-27000L, -27000L - 1500 - 3 * 9000L), (all.RealBalance.Cents, all.ForecastBalance.Cents));
     }
 
     [Fact]
@@ -422,7 +349,8 @@ public class BankFeaturesTests
             new ForecastInput([A(1), A(2)], ops, new Dictionary<long, IReadOnlyList<SplitPart>>(), [], new HashSet<long> { 3 }, [], [], Today, 3),
             Today, CalendarPeriods.MonthContaining(Today), new HashSet<long> { 1, 2 });
 
-        Assert.Equal([(1L, 2L, 10000L, 6000L)], estimates.Select(e => (e.Source, e.Destination, e.Average.Cents, e.Remaining.Cents)));
+        // Il manque 60,00 € pour atteindre la moyenne, mais il ne reste que 5 jours sur 30 : 16,67 € sont prévus (correction du 2026-11-29).
+        Assert.Equal([(1L, 2L, 10000L, 1667L)], estimates.Select(e => (e.Source, e.Destination, e.Average.Cents, e.Remaining.Cents)));
     }
 
     // ----- Flux de l'argent -----

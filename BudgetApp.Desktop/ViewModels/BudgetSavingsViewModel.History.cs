@@ -19,8 +19,9 @@ public sealed partial class CategorySavingsItem
 
     public CategorySavingsItem(
         long categoryId, string name, string colorKey, string iconKind, CategorySavings savings, bool isSelected, string unitSingular, string unitPlural,
-        Action<CategorySavingsItem> select)
+        Action<CategorySavingsItem> select, string carryNote = "")
     {
+        CarryNote = carryNote;
         CategoryId = categoryId;
         Name = name;
         ColorKey = colorKey;
@@ -64,6 +65,14 @@ public sealed partial class CategorySavingsItem
     public string DetailText { get; }
 
     public string RespectedText { get; }
+
+    /// <summary>
+    /// Rappel du report de budget (correction du 2026-11-29) : la page Budgets compte le report des périodes précédentes, cette page non. Sans
+    /// ce rappel, la même catégorie pouvait être « économisée » ici et « dépassée » là-bas sans explication.
+    /// </summary>
+    public string CarryNote { get; }
+
+    public bool HasCarryNote => CarryNote.Length > 0;
 
     public double Progress { get; }
 
@@ -233,9 +242,32 @@ public partial class BudgetSavingsViewModel
             {
                 var look = CategoryLooks.For(c.CategoryId, categories);
                 return new CategorySavingsItem(c.CategoryId, CategoryLooks.Name(c.CategoryId, categories), look.ColorKey, look.IconKind, c,
-                    c.CategoryId == categoryId, singular, plural, SelectCategory);
+                    c.CategoryId == categoryId, singular, plural, SelectCategory, CarryNoteFor(kind, period, c));
             })
             .ToList();
+    }
+
+    /// <summary>
+    /// Pour une semaine ou un mois, une catégorie dont le budget de même périodicité reporte son reste : le report reçu et le verdict de la page
+    /// Budgets (budget + report). Vide sinon.
+    /// </summary>
+    private string CarryNoteFor(ReportPeriodKind kind, DatePeriod period, CategorySavings savings)
+    {
+        if (kind is not (ReportPeriodKind.Week or ReportPeriodKind.Month))
+            return string.Empty;
+        var budgetKind = kind == ReportPeriodKind.Week ? BudgetPeriodKind.Weekly : BudgetPeriodKind.Monthly;
+        var budget = _budgetList.FirstOrDefault(b => b.CategoryId == savings.CategoryId && b.Kind == budgetKind);
+        if (budget?.RolloverFrom is null || BudgetRules.AmountFor(budget, period) is not { } amount)
+            return string.Empty;
+        var carry = BudgetRollover.CarryInto(budget, period, _lines);
+        if (carry.Sign == 0)
+            return string.Empty;
+        var status = BudgetRules.Evaluate(amount + carry, savings.Spent);
+        var previous = kind == ReportPeriodKind.Week ? "des semaines précédentes" : "des mois précédents";
+        var verdict = status.State == BudgetState.Exceeded
+            ? "dépassé de " + MoneyFormatter.Format(-status.Remaining)
+            : "reste " + MoneyFormatter.Format(status.Remaining);
+        return $"Avec le report {previous} ({SignedAmount(carry)}), page Budgets : {verdict}.";
     }
 
     private void SelectCategory(CategorySavingsItem item)

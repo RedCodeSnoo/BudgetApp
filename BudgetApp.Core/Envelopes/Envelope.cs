@@ -3,9 +3,11 @@ using BudgetApp.Core.Monetary;
 namespace BudgetApp.Core.Envelopes;
 
 /// <summary>
-/// Une enveloppe virtuelle (§7.5) : une somme réservée sur l'ensemble des comptes réels, sans transfert et sans compte associé. Elle n'entre
-/// jamais dans le patrimoine, les revenus ou les dépenses. <paramref name="RuleCategoryId"/> : catégorie de dépense dont les nouvelles dépenses
-/// sont proposées dans cette enveloppe (règle facultative, jamais rétroactive).
+/// Un projet (anciennement « enveloppe virtuelle », §7.5 ; refonte demandée par l'utilisateur le 2026-11-29) : une somme mise de côté pour un
+/// but, réservée sur un compte précis (<paramref name="AccountId"/>, en général un compte d'épargne). La réservation ne déplace pas d'argent et
+/// n'entre jamais dans le patrimoine, les revenus ou les dépenses. Un projet sans compte (créé avant la refonte) reste utilisable en attendant que
+/// l'utilisateur lui choisisse un compte. <paramref name="RuleCategoryId"/> : catégorie de dépense dont les nouvelles dépenses sont proposées dans
+/// ce projet (règle facultative, jamais rétroactive).
 /// </summary>
 public sealed record Envelope(
     long Id,
@@ -14,10 +16,11 @@ public sealed record Envelope(
     Money? Target,
     DateOnly? TargetDate,
     long? RuleCategoryId,
-    DateOnly CreatedOn);
+    DateOnly CreatedOn,
+    long? AccountId = null);
 
-/// <summary>Saisie d'une enveloppe.</summary>
-public sealed record EnvelopeInput(string? Name, string? ColorKey, Money? Target, DateOnly? TargetDate, long? RuleCategoryId);
+/// <summary>Saisie d'un projet.</summary>
+public sealed record EnvelopeInput(string? Name, string? ColorKey, Money? Target, DateOnly? TargetDate, long? RuleCategoryId, long? AccountId = null);
 
 /// <summary>Sens d'un mouvement manuel d'une enveloppe.</summary>
 public enum EnvelopeMovementKind
@@ -26,8 +29,12 @@ public enum EnvelopeMovementKind
     Withdrawal = 1,
 }
 
-/// <summary>Une contribution ou un retrait manuel (historique de l'enveloppe, §7.5).</summary>
-public sealed record EnvelopeMovement(long Id, long EnvelopeId, DateOnly Date, EnvelopeMovementKind Kind, Money Amount, string? Note);
+/// <summary>
+/// Une mise de côté (contribution) ou une libération (retrait) d'un projet. <paramref name="OperationId"/> : le virement réel qui a apporté l'argent
+/// sur le compte du projet, s'il y en a un (supprimer ce virement supprime la mise de côté). Un mouvement daté dans le futur (virement prévu) ne
+/// compte qu'à sa date.
+/// </summary>
+public sealed record EnvelopeMovement(long Id, long EnvelopeId, DateOnly Date, EnvelopeMovementKind Kind, Money Amount, string? Note, long? OperationId = null);
 
 /// <summary>
 /// État d'une enveloppe : contributions, retraits, dépenses affectées, puis disponible et déficit (§7.5) : le disponible n'est jamais

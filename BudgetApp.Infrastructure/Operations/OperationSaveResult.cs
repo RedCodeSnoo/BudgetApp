@@ -34,16 +34,27 @@ public enum OperationSaveStatus
     /// <summary>L'enveloppe choisie n'existe plus (phase 12) : rien n'est écrit.</summary>
     EnvelopeMissing,
 
+    /// <summary>Le virement de reprise sur le compte du projet est refusé (compte du projet archivé…) : rien n'est écrit.</summary>
+    ProjectRefundRefused,
+
+    /// <summary>Un virement ne peut mettre de côté que pour un projet du compte qui reçoit l'argent : rien n'est écrit.</summary>
+    ProjectNotOnDestination,
+
     /// <summary>Les sous-opérations sont refusées (voir <see cref="OperationSaveResult.SplitErrors"/>) : rien n'est écrit.</summary>
     SplitInvalid,
 }
 
 /// <summary>
-/// Choix d'enveloppe à enregistrer avec une opération (§7.5) : <see cref="EnvelopeId"/> <c>null</c> retire l'affectation. Passer <c>null</c> à la
-/// place d'un <see cref="EnvelopeChoice"/> laisse l'affectation existante telle quelle. Seule une dépense peut être affectée (décision D12.4) :
-/// une opération d'un autre type perd toujours son affectation.
+/// Choix de projet à enregistrer avec une opération : <see cref="EnvelopeId"/> <c>null</c> retire le lien. Passer <c>null</c> à la place d'un
+/// <see cref="EnvelopeChoice"/> laisse le lien existant tel quel.
+/// <list type="bullet">
+/// <item>Dépense : elle est payée avec l'argent du projet (décision D12.4). Avec <see cref="TakeFromProject"/>, un virement du compte du projet vers
+/// le compte qui a payé « reprend » la dépense sur l'épargne du projet (refonte du 2026-11-29) ; il suit ensuite la dépense (modifiée, supprimée).</item>
+/// <item>Virement : vers le compte d'un projet, il met cet argent de côté pour le projet.</item>
+/// <item>Autres types : jamais de projet.</item>
+/// </list>
 /// </summary>
-public sealed record EnvelopeChoice(long? EnvelopeId);
+public sealed record EnvelopeChoice(long? EnvelopeId, bool TakeFromProject = false);
 
 /// <summary>Résultat de la création ou de la modification d'une opération.</summary>
 /// <param name="Status">Issue de l'opération.</param>

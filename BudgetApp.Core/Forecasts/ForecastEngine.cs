@@ -102,7 +102,7 @@ public static class ForecastEngine
             Int128 doneThisMonth = 0;
             foreach (var line in history.Where(l => l.AccountId == accountId && l.Type == type && l.CategoryId == categoryId && currentMonth.Contains(l.Date)))
                 doneThisMonth += line.Amount.Cents;
-            var remaining = average.Cents - doneThisMonth;
+            var remaining = RestOfMonth(average.Cents, doneThisMonth, today, currentMonth);
             if (remaining > 0 && currentMonth.End > today)
                 events.Add(Estimate(currentMonth.End, type, accountId, categoryId, ToMoney(remaining)));
             foreach (var month in months.Skip(1))
@@ -288,10 +288,27 @@ public static class ForecastEngine
             var average = RoundedDivision.Divide(sum, window.Count);
             if (average <= 0)
                 continue;
-            result.Add((pair.Key.Source, pair.Key.Destination, ToMoney(average), ToMoney(average - done > 0 ? average - done : 0)));
+            result.Add((pair.Key.Source, pair.Key.Destination, ToMoney(average), ToMoney(RestOfMonth(average, done, today, currentMonth))));
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Reste à prévoir pour la fin du mois en cours (correction du 2026-11-29) : la part de la moyenne mensuelle qui correspond aux jours restants
+    /// après aujourd'hui, sans dépasser ce qui manque pour atteindre la moyenne. Avant, tout l'écart à la moyenne était prévu le dernier jour :
+    /// le 29 novembre, 418 € de dépenses « habituelles » tombaient sur le seul 30 novembre. Jamais négatif.
+    /// </summary>
+    public static Int128 RestOfMonth(Int128 average, Int128 doneThisMonth, DateOnly today, DatePeriod month)
+    {
+        if (average <= 0 || today >= month.End)
+            return 0;
+        var daysInMonth = month.End.DayNumber - month.Start.DayNumber + 1;
+        var daysLeft = today < month.Start ? daysInMonth : month.End.DayNumber - today.DayNumber;
+        var prorata = RoundedDivision.Divide(average * daysLeft, daysInMonth);
+        var missing = average - doneThisMonth;
+        var rest = missing < prorata ? missing : prorata;
+        return rest > 0 ? rest : 0;
     }
 
     private static ForecastEvent TransferEstimate(DateOnly date, long source, long destination, Money amount) =>

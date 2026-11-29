@@ -69,7 +69,7 @@ public class UpdateCheckerTests
     }
 
     [Fact]
-    public void Un_telechargement_dont_l_empreinte_ne_correspond_pas_est_supprime()
+    public async Task Un_telechargement_dont_l_empreinte_ne_correspond_pas_est_supprime()
     {
         var folder = Path.Combine(Path.GetTempPath(), "budgetapp-test-maj-" + Guid.NewGuid().ToString("N"));
         try
@@ -81,7 +81,7 @@ public class UpdateCheckerTests
             }));
             var checker = new UpdateChecker(http, new Version(1, 0, 0));
 
-            Assert.ThrowsAsync<InvalidDataException>(() => checker.DownloadAsync(UpdateChecker.Parse(Release)!, folder)).GetAwaiter().GetResult();
+            await Assert.ThrowsAsync<InvalidDataException>(() => checker.DownloadAsync(UpdateChecker.Parse(Release)!, folder));
             Assert.Empty(Directory.GetFiles(folder));
         }
         finally
@@ -92,7 +92,7 @@ public class UpdateCheckerTests
     }
 
     [Fact]
-    public void Un_telechargement_verifie_est_garde()
+    public async Task Un_telechargement_verifie_est_garde()
     {
         var folder = Path.Combine(Path.GetTempPath(), "budgetapp-test-maj-" + Guid.NewGuid().ToString("N"));
         try
@@ -106,7 +106,7 @@ public class UpdateCheckerTests
             }));
             var checker = new UpdateChecker(http, new Version(1, 0, 0));
 
-            var file = checker.DownloadAsync(UpdateChecker.Parse(Release)!, folder).GetAwaiter().GetResult();
+            var file = await checker.DownloadAsync(UpdateChecker.Parse(Release)!, folder);
 
             Assert.Equal(content, File.ReadAllBytes(file));
             Assert.EndsWith("BudgetApp-1.2.0.exe", file);

@@ -14,7 +14,6 @@ using BudgetApp.Infrastructure.Accounts;
 using BudgetApp.Infrastructure.Categories;
 using BudgetApp.Infrastructure.Envelopes;
 using BudgetApp.Infrastructure.Operations;
-using BudgetApp.Infrastructure.Savings;
 using BudgetApp.Desktop.Controls.Charts;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -29,10 +28,16 @@ public sealed record SavingsAccountItem(string Name, string BalanceText, bool Is
 public sealed record SavingsPointItem(string MonthText, string TotalText, double Bar);
 
 /// <summary>
+/// Les projets d'un compte (refonte du 2026-11-29) : solde du compte, part réservée pour ses projets et reste libre ; ou les projets sans compte.
+/// </summary>
+public sealed record ProjectGroupViewModel(
+    string Title, string SummaryText, bool IsExceeded, bool IsUnassigned, IReadOnlyList<EnvelopeRowViewModel> Rows);
+
+/// <summary>
 /// Page « Épargne » (§7.1, §7.5, phase 12) : comptes d'épargne et total, évolution sur douze mois, versements et retraits du mois choisi, puis
-/// enveloppes virtuelles (réservé, couverture, disponible ou déficit, objectif, contributions, retraits, historique). Aucune règle ici : elles
-/// viennent de <c>Core</c> (<see cref="SavingsOverview"/>, <see cref="EnvelopeRules"/>). L'épargne réelle, les enveloppes et les économies
-/// budgétaires restent séparées (§7.1).
+/// projets regroupés par compte (refonte des enveloppes et des objectifs d'épargne du 2026-11-29 : argent mis de côté, reste libre du compte,
+/// objectif, rythme, historique). Aucune règle ici : elles viennent de <c>Core</c> (<see cref="SavingsOverview"/>, <see cref="EnvelopeRules"/>,
+/// <see cref="ProjectRules"/>). L'épargne réelle, les projets et les économies budgétaires restent séparés (§7.1).
 /// </summary>
 public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
 {
@@ -53,6 +58,7 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
     private IReadOnlyList<Category> _categoryList = [];
     private DatePeriod _month;
     private IReadOnlyList<Account> _accountList = [];
+    private readonly Dictionary<long, AccountReservation> _reservations = [];
 
     public SavingsViewModel(
         AccountRepository accounts,
@@ -124,6 +130,10 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial IReadOnlyList<EnvelopeRowViewModel> Envelopes { get; set; } = [];
 
+    /// <summary>Les projets regroupés par compte ; les projets sans compte en dernier.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<ProjectGroupViewModel> ProjectGroups { get; set; } = [];
+
     [ObservableProperty]
     public partial bool HasEnvelopes { get; set; }
 
@@ -139,19 +149,6 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial bool IsCoverageExceeded { get; set; }
 
-    /// <summary>Objectifs d'épargne liés à un compte (demande de l'utilisateur du 2026-11-25) ; donnés par la composition.</summary>
-    public SavingsGoalRepository? GoalStore { get; set; }
-
-    public Func<SavingsGoalFormViewModel, Task<bool>>? OpenGoalForm { get; set; }
-
-    [ObservableProperty]
-    public partial IReadOnlyList<SavingsGoalRowViewModel> Goals { get; set; } = [];
-
-    [ObservableProperty]
-    public partial bool HasGoals { get; set; }
-
-    public bool CanManageGoals => GoalStore is not null && OpenGoalForm is not null;
-
     [ObservableProperty]
     public partial string LoadError { get; set; } = string.Empty;
 
@@ -163,11 +160,9 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
         IReadOnlyList<Account> accounts;
         IReadOnlyList<AccountType> types;
         EnvelopeData data;
-        IReadOnlyList<SavingsGoal> goals;
         try
         {
             accounts = _accounts.GetAccounts();
-            goals = GoalStore?.GetGoals() ?? [];
             types = _accounts.GetTypes();
             _operationList = _operations.GetOperations();
             _categoryList = _categories.GetCategories();
@@ -188,7 +183,6 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
             BuildSavings(accounts, today);
             BuildFlows();
             BuildEnvelopes(accounts, data, today);
-            BuildGoals(accounts, goals, today);
         }
         catch (OverflowException)
         {
@@ -224,54 +218,8 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
     [RelayCommand]
     private async Task NewEnvelopeAsync()
     {
-        if (await _openEnvelopeForm(new EnvelopeFormViewModel(_envelopes, _categoryList, null, Today, _showMessage)))
+        if (await _openEnvelopeForm(new EnvelopeFormViewModel(_envelopes, _categoryList, null, Today, _showMessage, _accountList, _savingsIds)))
             Refresh();
-    }
-
-    [RelayCommand]
-    private async Task NewGoalAsync()
-    {
-        if (GoalStore is null || OpenGoalForm is null)
-            return;
-        if (await OpenGoalForm(new SavingsGoalFormViewModel(GoalStore, _accountList, _savingsIds, null, Today, _showMessage)))
-            Refresh();
-    }
-
-    private void BuildGoals(IReadOnlyList<Account> accounts, IReadOnlyList<SavingsGoal> goals, DateOnly today)
-    {
-        var byId = accounts.ToDictionary(a => a.Id);
-        Goals = goals
-            .Where(g => byId.ContainsKey(g.AccountId))
-            .Select(g => new SavingsGoalRowViewModel(
-                g, byId[g.AccountId].Name, byId[g.AccountId].ColorKey, SavingsGoalRules.Evaluate(g, byId[g.AccountId], _operationList, today), EditGoalAsync, DeleteGoalAsync))
-            .ToList();
-        HasGoals = Goals.Count > 0;
-        OnPropertyChanged(nameof(CanManageGoals));
-    }
-
-    private async Task EditGoalAsync(SavingsGoalRowViewModel row)
-    {
-        if (GoalStore is null || OpenGoalForm is null)
-            return;
-        if (await OpenGoalForm(new SavingsGoalFormViewModel(GoalStore, _accountList, _savingsIds, row.Goal, Today, _showMessage)))
-            Refresh();
-    }
-
-    private async Task DeleteGoalAsync(SavingsGoalRowViewModel row)
-    {
-        if (GoalStore is null || !await _confirm("Supprimer l'objectif", $"Supprimer l'objectif « {row.Name} » ? Le compte et ses opérations ne changent pas."))
-            return;
-        try
-        {
-            GoalStore.Delete(row.Goal.Id);
-        }
-        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
-        {
-            await _showMessage("Objectif non supprimé", "L'objectif n'a pas pu être supprimé. Rien n'a été modifié.");
-            return;
-        }
-
-        Refresh();
     }
 
     private void BuildSavings(IReadOnlyList<Account> accounts, DateOnly today)
@@ -327,25 +275,65 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
     private void BuildEnvelopes(IReadOnlyList<Account> accounts, EnvelopeData data, DateOnly today)
     {
         var categoryNames = _categoryList.ToDictionary(c => c.Id, c => c.Name);
+        var accountsById = accounts.ToDictionary(a => a.Id);
         var rows = new List<EnvelopeRowViewModel>();
         foreach (var envelope in data.Envelopes)
         {
             var expenses = EnvelopeRules.AssignedExpenses(envelope.Id, _operationList, data.Assignments, today);
-            var movements = data.Movements.Where(m => m.EnvelopeId == envelope.Id).ToList();
+            var allMovements = data.Movements.Where(m => m.EnvelopeId == envelope.Id).ToList();
+            var movements = ProjectRules.MovementsUntil(allMovements, today);
             var status = EnvelopeRules.Status(envelope, movements, expenses);
+            var accountName = envelope.AccountId is { } accountId && accountsById.TryGetValue(accountId, out var account)
+                ? account.State == AccountState.Archived ? account.Name + " (archivé)" : account.Name
+                : null;
             rows.Add(new EnvelopeRowViewModel(
                 envelope,
                 status,
-                EnvelopeRules.History(movements, expenses),
+                EnvelopeRules.History(allMovements, expenses),
                 envelope.RuleCategoryId is { } rule ? categoryNames.GetValueOrDefault(rule) : null,
                 MoveAsync,
                 EditEnvelopeAsync,
                 DeleteEnvelopeAsync,
-                DeleteMovementAsync));
+                DeleteMovementAsync,
+                ProjectRules.Pace(envelope, status, movements, expenses, today),
+                ProjectRules.Evolution(movements, expenses, today),
+                accountName));
         }
 
         Envelopes = rows;
         HasEnvelopes = rows.Count > 0;
+
+        // Regroupement par compte : solde réel du compte, réservé pour ses projets, reste libre.
+        _reservations.Clear();
+        var groups = new List<ProjectGroupViewModel>();
+        foreach (var byAccount in rows.Where(r => r.Envelope.AccountId is { } id && accountsById.ContainsKey(id))
+                     .GroupBy(r => r.Envelope.AccountId!.Value)
+                     .OrderBy(g => accountsById[g.Key].Name, Comparer<string>.Create(NameRules.CompareForSort)))
+        {
+            var account = accountsById[byAccount.Key];
+            var balance = BalanceCalculator.RealBalance(account.InitialBalance, account.Id, _operationList, today);
+            var reservation = ProjectRules.Reservation(account.Id, balance, byAccount.Select(r => r.Status));
+            _reservations[account.Id] = reservation;
+            groups.Add(new ProjectGroupViewModel(
+                account.State == AccountState.Archived ? account.Name + " (archivé)" : account.Name,
+                $"Solde {MoneyFormatter.Format(reservation.Balance)} · mis de côté pour les projets {MoneyFormatter.Format(reservation.Reserved)} · libre {MoneyFormatter.Format(reservation.Free)}",
+                reservation.IsExceeded,
+                false,
+                byAccount.ToList()));
+        }
+
+        var unassigned = rows.Where(r => r.Envelope.AccountId is not { } id || !accountsById.ContainsKey(id)).ToList();
+        if (unassigned.Count > 0)
+        {
+            groups.Add(new ProjectGroupViewModel(
+                "Projets à rattacher à un compte",
+                "Ces projets datent d'avant le rattachement à un compte : choisissez leur compte avec le bouton Modifier pour savoir où est l'argent.",
+                false,
+                true,
+                unassigned));
+        }
+
+        ProjectGroups = groups;
 
         var active = Patrimony.Total(accounts.Select(a => (a.State, BalanceCalculator.RealBalance(a.InitialBalance, a.Id, _operationList, today))));
         var coverage = EnvelopeRules.Coverage(rows.Select(r => r.Status), active);
@@ -357,20 +345,22 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
 
     private async Task MoveAsync(EnvelopeRowViewModel row, EnvelopeMovementKind kind)
     {
-        if (await _openMovementForm(new EnvelopeMovementViewModel(_envelopes, row.Envelope, row.Status, kind, Today, _showMessage)))
+        var reservation = row.Envelope.AccountId is { } accountId ? _reservations.GetValueOrDefault(accountId) : null;
+        if (await _openMovementForm(new EnvelopeMovementViewModel(
+                _envelopes, row.Envelope, row.Status, kind, Today, _showMessage, _accountList, _savingsIds, reservation)))
             Refresh();
     }
 
     private async Task EditEnvelopeAsync(EnvelopeRowViewModel row)
     {
-        if (await _openEnvelopeForm(new EnvelopeFormViewModel(_envelopes, _categoryList, row.Envelope, Today, _showMessage)))
+        if (await _openEnvelopeForm(new EnvelopeFormViewModel(_envelopes, _categoryList, row.Envelope, Today, _showMessage, _accountList, _savingsIds)))
             Refresh();
     }
 
     private async Task DeleteEnvelopeAsync(EnvelopeRowViewModel row)
     {
-        var message = $"Supprimer l'enveloppe « {row.Name} » et son historique ? Les dépenses affectées sont conservées dans vos comptes ; elles ne sont plus rattachées à aucune enveloppe. Cette action est définitive.";
-        if (!await _confirm("Supprimer l'enveloppe", message))
+        var message = $"Supprimer le projet « {row.Name} » et son historique ? Les dépenses et les virements restent dans vos comptes ; ils ne sont plus rattachés à aucun projet. Cette action est définitive.";
+        if (!await _confirm("Supprimer le projet", message))
             return;
 
         try
@@ -379,7 +369,7 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
-            await _showMessage("Enveloppe non supprimée", "L'enveloppe n'a pas pu être supprimée. Rien n'a été modifié.");
+            await _showMessage("Projet non supprimé", "Le projet n'a pas pu être supprimé. Rien n'a été modifié.");
             return;
         }
 
@@ -389,7 +379,7 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
     private async Task DeleteMovementAsync(EnvelopeHistoryItem item)
     {
         if (item.Line.MovementId is not { } id
-            || !await _confirm("Supprimer le mouvement", $"Supprimer « {item.Label} » du {item.DateText} ({item.AmountText}) de l'historique de l'enveloppe ?"))
+            || !await _confirm("Supprimer le mouvement", $"Supprimer « {item.Label} » du {item.DateText} ({item.AmountText}) de l'historique du projet ? Un virement éventuel reste dans vos opérations."))
         {
             return;
         }

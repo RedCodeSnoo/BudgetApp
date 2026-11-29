@@ -189,11 +189,8 @@
                                             </Grid>
                                             <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}" Height="7"
                                                          Classes.ok="{Binding IsOk}" Classes.warn="{Binding IsWarn}" Classes.over="{Binding IsOver}" />
-                                            <TextBlock Classes="caption">
-                                                <Run Text="{Binding StateText}" />
-                                                <Run Text=" · reste " />
-                                                <Run Text="{Binding RemainingText}" />
-                                            </TextBlock>
+                                            <TextBlock Classes="caption" Text="{Binding HomeCaption}" />
+                                            <TextBlock Classes="caption" IsVisible="{Binding HasCarry}" Text="{Binding CarryText}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </Grid>
                                 </DataTemplate>

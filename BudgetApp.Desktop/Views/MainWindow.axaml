@@ -108,7 +108,7 @@
                 </Grid>
             </Border>
 
-            <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer x:Name="PageScroller" Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
                 <ContentControl Content="{Binding CurrentPage}"
                                 MaxWidth="1280"
                                 Margin="36,6,36,36"

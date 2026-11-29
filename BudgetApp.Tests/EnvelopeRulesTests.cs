@@ -113,7 +113,7 @@ public class EnvelopeRulesTests
 
         Assert.Equal([D(2026, 11, 1), D(2026, 10, 1), D(2026, 9, 1)], history.Select(h => h.Date));
         Assert.Equal([-2000L, -3000L, 10000L], history.Select(h => h.SignedAmount.Cents));
-        Assert.Equal("Contribution · Prime", history[2].Label);
+        Assert.Equal("Mise de côté · Prime", history[2].Label);
         Assert.Equal("Dépense · Opération", history[1].Label);
         Assert.Equal(7, history[1].OperationId);
     }

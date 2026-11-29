@@ -160,11 +160,20 @@
             </StackPanel>
 
             <StackPanel Spacing="6" IsVisible="{Binding ShowEnvelope}">
-                <TextBlock Text="Enveloppe (facultative)" FontWeight="SemiBold" />
+                <TextBlock Text="Projet (facultatif)" FontWeight="SemiBold" />
                 <ComboBox ItemsSource="{Binding EnvelopeChoices}" SelectedItem="{Binding SelectedEnvelope}"
-                          ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Enveloppe" />
+                          ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Projet" />
+                <CheckBox IsChecked="{Binding TakeFromProject}" IsVisible="{Binding ShowTakeFromProject}">
+                    <TextBlock Text="{Binding TakeFromProjectText}" TextWrapping="Wrap" />
+                </CheckBox>
                 <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
-                           Text="Une dépense affectée est déduite de l'enveloppe ; elle reste comptée une seule fois dans votre compte." />
+                           Text="La dépense est payée avec l'argent mis de côté pour ce projet ; elle reste comptée une seule fois dans vos dépenses." />
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsVisible="{Binding ShowSavingProject}">
+                <TextBlock Text="Mettre cet argent de côté pour un projet (facultatif)" FontWeight="SemiBold" />
+                <ComboBox ItemsSource="{Binding SavingProjectChoices}" SelectedItem="{Binding SelectedSavingProject}"
+                          ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Projet du virement" />
             </StackPanel>
 
             <Border IsVisible="{Binding HasCategoryNotice}" Padding="10,8" CornerRadius="8"

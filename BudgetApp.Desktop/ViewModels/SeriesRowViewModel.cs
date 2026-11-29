@@ -68,9 +68,12 @@ public sealed partial class SeriesRowViewModel : ViewModelBase
         IsActive = StateText == "Active";
         NextText = next is { } date ? "Prochaine : " + FrenchDate.Format(date) : "Aucune occurrence à venir";
 
-        CanSuspend = series.State == SeriesState.Active;
+        // Une série terminée (date de fin passée) n'a plus rien à suspendre ni à arrêter (correction du 2026-11-29) : seuls la modification
+        // (pour prolonger la date de fin), l'historique et la suppression restent proposés.
+        IsFinished = finished;
+        CanSuspend = series.State == SeriesState.Active && !finished;
         CanResume = series.State == SeriesState.Suspended;
-        CanStop = series.State is SeriesState.Active or SeriesState.Suspended;
+        CanStop = series.State is SeriesState.Active or SeriesState.Suspended && !finished;
         CanReactivate = series.State == SeriesState.Stopped;
 
         Upcoming = SeriesRules.NextOccurrences(series, today, UpcomingShown, accountArchived)
@@ -99,6 +102,9 @@ public sealed partial class SeriesRowViewModel : ViewModelBase
     public bool IsActive { get; }
 
     public string NextText { get; }
+
+    /// <summary>Série active dont la date de fin est passée : rangée dans la section « Séries terminées ».</summary>
+    public bool IsFinished { get; }
 
     public bool CanSuspend { get; }
 

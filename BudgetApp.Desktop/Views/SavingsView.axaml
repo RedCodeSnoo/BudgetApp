@@ -47,6 +47,8 @@
                                     <TextBlock Text="Déficit" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerTextBrush}" />
                                 </Border>
                             </StackPanel>
+                            <TextBlock Text="{Binding AccountText}" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                                       Classes.secondary="{Binding !HasNoAccount}" Foreground="{DynamicResource TextPrimaryBrush}" />
                             <TextBlock Text="{Binding DetailText}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding TargetText}" IsVisible="{Binding HasTargetText}" Classes="secondary"
                                        FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
@@ -58,9 +60,10 @@
                             <TextBlock Text="{Binding AmountText}" FontWeight="SemiBold" HorizontalAlignment="Right" Classes.negative="{Binding HasDeficit}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                            <Button Content="Contribuer" Command="{Binding ContributeCommand}" AutomationProperties.Name="Contribuer à l'enveloppe" />
-                            <Button Content="Retirer" Command="{Binding WithdrawCommand}" IsEnabled="{Binding CanWithdraw}" AutomationProperties.Name="Retirer de l'enveloppe" />
-                            <Button Content="{Binding DetailsButtonText}" Command="{Binding ToggleDetailsCommand}" AutomationProperties.Name="Historique de l'enveloppe" />
+                            <Button Content="Mettre de côté" Classes="accent" Command="{Binding ContributeCommand}" AutomationProperties.Name="Mettre de l'argent de côté pour le projet" />
+                            <Button Content="Libérer" Command="{Binding WithdrawCommand}" IsEnabled="{Binding CanWithdraw}"
+                                    ToolTip.Tip="L'argent n'est plus réservé pour ce projet (il reste sur le compte)" AutomationProperties.Name="Libérer de l'argent du projet" />
+                            <Button Content="{Binding DetailsButtonText}" Command="{Binding ToggleDetailsCommand}" AutomationProperties.Name="Historique du projet" />
                             <Button Classes="icon-action" Command="{Binding EditCommand}" ToolTip.Tip="Modifier" AutomationProperties.Name="{Binding EditLabel}">
                                 <controls:Icon Kind="pencil" />
                             </Button>
@@ -70,45 +73,12 @@
                         </StackPanel>
                     </Grid>
                     <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}" Height="8" IsVisible="{Binding HasTarget}" Classes="ok" />
+                    <TextBlock Text="{Binding PaceText}" IsVisible="{Binding HasPace}" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
                     <StackPanel IsVisible="{Binding IsExpanded}" Spacing="4" Margin="0,4,0,0">
+                        <charts:LineChart Labels="{Binding EvolutionLabels}" Series="{Binding EvolutionSeries}" Height="180" IsVisible="{Binding HasEvolution}" />
                         <TextBlock Text="Aucun mouvement pour l'instant." Classes="secondary" IsVisible="{Binding !HasHistory}" />
                         <ItemsControl ItemsSource="{Binding History}" ItemTemplate="{StaticResource HistoryTemplate}" />
                     </StackPanel>
-                </StackPanel>
-            </Border>
-        </DataTemplate>
-        <!-- Un objectif d'épargne : avancement par rapport au solde réel du compte. -->
-        <DataTemplate x:Key="GoalTemplate" x:DataType="vm:SavingsGoalRowViewModel">
-            <Border Padding="0,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AppBorderBrush}">
-                <StackPanel Spacing="6">
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
-                        <controls:AccountAvatar ColorKey="{Binding ColorKey}" IconKind="target" Width="38" Height="38" VerticalAlignment="Top" />
-                        <StackPanel Grid.Column="1" Spacing="2">
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                <Border Classes="pill ok" IsVisible="{Binding IsReached}"><TextBlock Text="{Binding StatusText}" /></Border>
-                                <Border Classes="pill over" IsVisible="{Binding IsOverdue}"><TextBlock Text="{Binding StatusText}" /></Border>
-                                <Border Classes="pill accent" IsVisible="{Binding IsOnTrack}"><TextBlock Text="{Binding StatusText}" /></Border>
-                                <Border Classes="pill warn" IsVisible="{Binding IsLate}"><TextBlock Text="{Binding StatusText}" /></Border>
-                            </StackPanel>
-                            <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding AccountName, StringFormat='Compte : {0}'}" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding PercentText}" FontWeight="Bold" FontSize="18" HorizontalAlignment="Right" />
-                            <TextBlock Text="{Binding AmountsText}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" HorizontalAlignment="Right" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                            <Button Classes="icon-action" Command="{Binding EditCommand}" ToolTip.Tip="Modifier" AutomationProperties.Name="Modifier l'objectif">
-                                <controls:Icon Kind="pencil" />
-                            </Button>
-                            <Button Classes="icon-action" Command="{Binding DeleteCommand}" ToolTip.Tip="Supprimer" AutomationProperties.Name="Supprimer l'objectif">
-                                <controls:Icon Kind="trash" />
-                            </Button>
-                        </StackPanel>
-                    </Grid>
-                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" Height="10" Classes.ok="{Binding IsReached}" Classes.warn="{Binding IsLate}" Classes.over="{Binding IsOverdue}" />
-                    <TextBlock Text="{Binding PlanText}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding PaceText}" IsVisible="{Binding HasPace}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
         </DataTemplate>
@@ -121,7 +91,7 @@
     </UserControl.Styles>
 
     <StackPanel Spacing="24">
-        <controls:PageHeader Title="Épargne" Subtitle="Vos comptes d'épargne et vos enveloppes virtuelles" />
+        <controls:PageHeader Title="Épargne" Subtitle="Vos comptes d'épargne et vos projets" />
 
         <Border Classes="card" IsVisible="{Binding HasLoadError}">
             <controls:AlertBadge Level="Danger" Text="{Binding LoadError}" />
@@ -184,48 +154,26 @@
             </StackPanel>
         </Border>
 
-        <!-- Objectifs d'épargne liés à un compte (demande de l'utilisateur du 2026-11-25). -->
-        <Border Classes="card" IsVisible="{Binding CanManageGoals}">
-            <StackPanel Spacing="12">
-                <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Spacing="2">
-                        <TextBlock Classes="section-title" Text="Objectifs d'épargne" />
-                        <TextBlock Classes="secondary" TextWrapping="Wrap"
-                                   Text="Fixez un montant à atteindre sur un compte, avec ou sans date : l'application suit l'avancement d'après le solde réel du compte." />
-                    </StackPanel>
-                    <Button Grid.Column="1" Classes="accent" VerticalAlignment="Top" Command="{Binding NewGoalCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <controls:Icon Kind="target" Width="18" Height="18" />
-                            <TextBlock Text="Nouvel objectif" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                </Grid>
-                <TextBlock Classes="secondary" IsVisible="{Binding !HasGoals}" TextWrapping="Wrap"
-                           Text="Aucun objectif pour l'instant. Exemple : 3 000 € sur le livret A pour les vacances d'été." />
-                <ItemsControl ItemsSource="{Binding Goals}" ItemTemplate="{StaticResource GoalTemplate}" />
-            </StackPanel>
-        </Border>
-
-        <!-- Épargne virtuelle : enveloppes. -->
+        <!-- Projets (refonte des enveloppes et des objectifs d'épargne du 2026-11-29), regroupés par compte. -->
         <Border Classes="card">
             <StackPanel Spacing="12">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="2">
-                        <TextBlock Classes="section-title" Text="Enveloppes" />
+                        <TextBlock Classes="section-title" Text="Projets" />
                         <TextBlock Classes="secondary" TextWrapping="Wrap"
-                                   Text="Une enveloppe réserve une somme pour un projet. L'argent reste sur vos comptes : rien n'est transféré, le patrimoine ne change pas." />
+                                   Text="Un projet met de l'argent de côté sur un compte pour un but (vacances, voiture…). « Mettre de côté » peut faire le virement pour vous ; une dépense payée pour le projet peut être reprise sur son compte." />
                     </StackPanel>
                     <Button Grid.Column="1" Classes="accent" VerticalAlignment="Top" Command="{Binding NewEnvelopeCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <controls:Icon Kind="plus" Width="18" Height="18" />
-                            <TextBlock Text="Nouvelle enveloppe" VerticalAlignment="Center" />
+                            <TextBlock Text="Nouveau projet" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </Grid>
 
                 <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" IsVisible="{Binding HasEnvelopes}" Margin="0,4,0,0">
                     <StackPanel Spacing="2">
-                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Réservé (disponibles des enveloppes)" />
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Mis de côté pour tous les projets" />
                         <TextBlock Text="{Binding ReservedText}" FontWeight="SemiBold" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="2">
@@ -238,11 +186,23 @@
                     </StackPanel>
                 </Grid>
                 <controls:AlertBadge Level="Danger" IsVisible="{Binding IsCoverageExceeded}"
-                                     Text="Le montant réservé dans les enveloppes dépasse les soldes de vos comptes actifs. Rien n'est bloqué ni diminué automatiquement." />
+                                     Text="L'argent mis de côté pour vos projets dépasse les soldes de vos comptes actifs. Rien n'est bloqué ni diminué automatiquement." />
 
                 <TextBlock Classes="secondary" IsVisible="{Binding !HasEnvelopes}" TextWrapping="Wrap"
-                           Text="Aucune enveloppe pour l'instant. Créez-en une (Vacances, Voiture…) puis alimentez-la par des contributions." />
-                <ItemsControl ItemsSource="{Binding Envelopes}" ItemTemplate="{StaticResource EnvelopeTemplate}" />
+                           Text="Aucun projet pour l'instant. Créez-en un (Vacances, Voiture…), choisissez son compte, puis mettez de l'argent de côté." />
+                <ItemsControl ItemsSource="{Binding ProjectGroups}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ProjectGroupViewModel">
+                            <StackPanel Spacing="2" Margin="0,10,0,0">
+                                <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="16" />
+                                <TextBlock Text="{Binding SummaryText}" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+                                <controls:AlertBadge Level="Danger" IsVisible="{Binding IsExceeded}" Margin="0,4,0,0"
+                                                     Text="Les projets de ce compte réservent plus que son solde. Rien n'est bloqué." />
+                                <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource EnvelopeTemplate}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
         </Border>
     </StackPanel>

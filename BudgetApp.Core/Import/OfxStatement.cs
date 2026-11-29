@@ -33,13 +33,13 @@ public static class OfxStatement
             var amountText = Tag(block, "TRNAMT");
             if (!StatementValues.TryParseDate(dateText, out var date))
             {
-                errors.Add(new StatementError(number, $"date illisible « {dateText} »"));
+                errors.Add(new StatementError(number, $"date illisible « {StatementValues.Preview(dateText)} »"));
                 continue;
             }
 
             if (!StatementValues.TryParseAmount(amountText, out var amount))
             {
-                errors.Add(new StatementError(number, $"montant illisible « {amountText} »"));
+                errors.Add(new StatementError(number, $"montant illisible « {StatementValues.Preview(amountText)} »"));
                 continue;
             }
 
@@ -93,9 +93,9 @@ public static class QifStatement
                 return;
             number++;
             if (!StatementValues.TryParseDate(date?.Replace('\'', '/').Replace(' ', '0'), out var parsedDate))
-                errors.Add(new StatementError(number, $"date illisible « {date} »"));
+                errors.Add(new StatementError(number, $"date illisible « {StatementValues.Preview(date)} »"));
             else if (!StatementValues.TryParseAmount(amount, out var parsedAmount))
-                errors.Add(new StatementError(number, $"montant illisible « {amount} »"));
+                errors.Add(new StatementError(number, $"montant illisible « {StatementValues.Preview(amount)} »"));
             else
             {
                 var description = string.IsNullOrWhiteSpace(payee) ? memo ?? string.Empty

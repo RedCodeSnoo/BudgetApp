@@ -121,7 +121,8 @@
     <!-- Détail par-dessus l'application : un clic sur le fond (à côté de la fenêtre) la ferme. -->
     <Grid IsVisible="{Binding HasOverlay}">
         <Border x:Name="OverlayBackdrop" Background="#7A0B1020" />
-        <ContentControl Content="{Binding Overlay}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="40" />
+        <!-- Le contenu choisit sa taille : le détail d'un jour reste centré, un graphique agrandi occupe presque toute la fenêtre. -->
+        <ContentControl Content="{Binding Overlay}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="40" />
     </Grid>
     </Panel>
 </Window>

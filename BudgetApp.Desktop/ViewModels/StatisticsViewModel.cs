@@ -5,9 +5,11 @@ using System.Linq;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Budgets;
 using BudgetApp.Core.Categories;
+using BudgetApp.Core.Forecasts;
 using BudgetApp.Core.Monetary;
 using BudgetApp.Core.Operations;
 using BudgetApp.Core.Periods;
+using BudgetApp.Core.Recurrences;
 using BudgetApp.Core.Reports;
 using BudgetApp.Core.Savings;
 using BudgetApp.Desktop.Controls.Charts;
@@ -62,6 +64,62 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
     private IReadOnlyList<SpendingLine> _lines = [];
     private DatePeriod _period;
     private bool _ready;
+    private IReadOnlyList<Series> _seriesList = [];
+
+    // Ce que montrent les graphiques : les opérations réelles (mode Réel) ou l'avenir connu de la période (mode Prévision), et le jour qui sert
+    // d'« aujourd'hui » (la fin de la période en Prévision).
+    private IReadOnlyList<Operation> _viewOps = [];
+    private IReadOnlyList<SpendingLine> _viewLines = [];
+    private DateOnly _asOf;
+
+    /// <summary>
+    /// Mode Prévision (demande de l'utilisateur du 2026-12-04, comme au tableau de bord) : toute la période choisie, avec les opérations prévues et
+    /// les opérations récurrentes à venir ; sinon mode Réel (ce qui est fait).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRealMode), nameof(IncomeLabel), nameof(ExpenseLabel), nameof(NetLabel), nameof(ModeNote))]
+    public partial bool IsForecast { get; set; }
+
+    public bool IsRealMode => !IsForecast;
+
+    // Un compte choisi compte aussi ses virements (demande de l'utilisateur du 2026-12-04 : un livret ne reçoit que des virements) :
+    // on parle alors d'entrées et de sorties, et de variation de son solde.
+    private bool IsSingleAccount => SelectedAccount?.Id is not null;
+
+    public string IncomeLabel => IsSingleAccount ? (IsForecast ? "Entrées prévues" : "Entrées") : (IsForecast ? "Revenus prévus" : "Revenus");
+
+    public string ExpenseLabel => IsSingleAccount ? (IsForecast ? "Sorties prévues" : "Sorties") : (IsForecast ? "Dépenses prévues" : "Dépenses");
+
+    public string NetLabel => IsSingleAccount
+        ? IsForecast ? "Variation prévue du solde" : "Variation du solde"
+        : IsForecast ? "Solde prévu de la période" : "Solde de la période";
+
+    /// <summary>Seconde ligne de la carte principale : taux d'épargne (tous les comptes) ou solde du compte en fin de période.</summary>
+    [ObservableProperty]
+    public partial string HeroDetail { get; set; } = string.Empty;
+
+    public string ModeNote => IsForecast
+        ? "Prévision : toute la période, avec vos opérations prévues et vos opérations récurrentes à venir (vos habitudes ne sont pas estimées). Barres estompées et pointillés : à venir."
+        : "Réel : seulement ce qui est déjà fait.";
+
+    partial void OnIsForecastChanged(bool value) => Build();
+
+    [RelayCommand]
+    private void ShowReal() => IsForecast = false;
+
+    [RelayCommand]
+    private void ShowForecast() => IsForecast = true;
+
+    /// <summary>Le jour qui sert d'« aujourd'hui » pour une période : sa fin en mode Prévision si elle est à venir, sinon aujourd'hui.</summary>
+    private DateOnly AsOf(DatePeriod period) => IsForecast ? KnownFuture.AsOf(period, Today()) : Today();
+
+    /// <summary>Séries récurrentes, pour les périodes futures des graphiques agrandis ; données par la composition.</summary>
+    public Func<IReadOnlyList<Series>>? SeriesSource { get; set; }
+
+    /// <summary>Ouvre un graphique en grand par-dessus l'application (demande de l'utilisateur du 2026-12-04) ; donné par la composition.</summary>
+    public Action<ViewModelBase>? ShowOverlay { get; set; }
+
+    public Action? CloseOverlay { get; set; }
 
     public StatisticsViewModel(OperationRepository operations, AccountRepository accounts, CategoryRepository categories, BudgetRepository budgets, TimeProvider clock)
     {
@@ -233,6 +291,7 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
             _categoryList = _categories.GetCategories();
             _budgetList = _budgets.GetBudgets();
             _splits = _operations.GetSplits();
+            _seriesList = SeriesSource?.Invoke() ?? [];
             _lines = SpendingLines.From(_operationList, Today(), _splits);
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
@@ -295,6 +354,31 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
         Build();
     }
 
+    /// <summary>
+    /// Ouvre un graphique en grand (« flow », « expenses », « income », « cashflow », « balances ») : il démarre sur la période et le compte de la
+    /// page, puis chacun se règle à part.
+    /// </summary>
+    [RelayCommand]
+    private void OpenChart(string? name)
+    {
+        if (ShowOverlay is null || SelectedKind is null)
+            return;
+        var kind = name switch
+        {
+            "flow" => ChartKind.Flow,
+            "expenses" => ChartKind.Expenses,
+            "income" => ChartKind.Income,
+            "cashflow" => ChartKind.CashFlow,
+            _ => ChartKind.Balances,
+        };
+        var granularity = SelectedKind.Kind == ReportPeriodKind.Year ? ChartGranularity.Year : ChartGranularity.Month;
+        if (kind is ChartKind.CashFlow or ChartKind.Balances)
+            granularity = ChartGranularity.Month;
+        var anchor = kind is ChartKind.CashFlow or ChartKind.Balances ? _period.End : _period.Start;
+        var data = new StatisticsData(_operationList, _splits, _accountList, _typeList, _categoryList, _seriesList);
+        ShowOverlay(new ChartExplorerViewModel(kind, data, SelectedAccount?.Id, granularity, anchor, Today, () => CloseOverlay?.Invoke(), IsForecast));
+    }
+
     private void Build()
     {
         if (!_ready || SelectedKind is null)
@@ -308,6 +392,11 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
         PreviousPeriodText = kind == ReportPeriodKind.Year ? "par rapport à " + previous.Start.Year : "par rapport à " + FrenchDate.MonthYear(previous.Start);
         try
         {
+            _asOf = AsOf(_period);
+            _viewOps = IsForecast
+                ? KnownFuture.WithUpcomingSeries(_operationList, _seriesList, _accountList.ToDictionary(a => a.Id, a => a.State), today, _asOf)
+                : _operationList;
+            _viewLines = IsForecast ? SpendingLines.From(_viewOps, _asOf, _splits) : _lines;
             BuildKpis(previous, today, accountId);
             BuildShares(accountId, today);
             BuildFlow(accountId, today);
@@ -328,15 +417,30 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
 
     private void BuildKpis(DatePeriod previous, DateOnly today, long? accountId)
     {
-        var flow = CashFlow.Summarize(_operationList, _period, today, accountId);
-        var before = CashFlow.Summarize(_operationList, previous, today, accountId);
-        IncomeText = MoneyFormatter.Format(flow.Income);
-        ExpenseText = MoneyFormatter.Format(flow.Expense);
+        // Tous les comptes : revenus et dépenses ; un compte : entrées et sorties, virements compris.
+        var flow = CashFlow.AccountFlows(_viewOps, _period, _asOf, accountId);
+        var before = CashFlow.AccountFlows(_viewOps, previous, AsOf(previous), accountId);
+        IncomeText = MoneyFormatter.Format(flow.In);
+        ExpenseText = MoneyFormatter.Format(flow.Out);
         NetText = Signed(flow.Net);
         IsNetNegative = flow.Net.Sign < 0;
-        SavingsRateText = Statistics.SavingsRateTenths(flow.Income, flow.Expense) is { } rate ? PercentFormatter.FormatTenths(rate) : "—";
-        (IncomeChangeText, IsIncomeUp) = Change(flow.Income, before.Income);
-        (ExpenseChangeText, IsExpenseUp) = Change(flow.Expense, before.Expense);
+        SavingsRateText = Statistics.SavingsRateTenths(flow.In, flow.Out) is { } rate ? PercentFormatter.FormatTenths(rate) : "—";
+        (IncomeChangeText, IsIncomeUp) = Change(flow.In, before.In);
+        (ExpenseChangeText, IsExpenseUp) = Change(flow.Out, before.Out);
+        OnPropertyChanged(nameof(IncomeLabel));
+        OnPropertyChanged(nameof(ExpenseLabel));
+        OnPropertyChanged(nameof(NetLabel));
+        if (accountId is { } id && _accountList.FirstOrDefault(a => a.Id == id) is { } account)
+        {
+            var end = _period.Contains(today) && !IsForecast ? today : _period.End;
+            var balance = BalanceCalculator.BalanceAt(account.InitialBalance, account.Id, _viewOps, end);
+            HeroDetail = (end == today ? "Solde aujourd'hui : " : (end > today ? "Solde prévu au " : "Solde au ") + FrenchDate.Format(end) + " : ")
+                + MoneyFormatter.Format(balance);
+        }
+        else
+        {
+            HeroDetail = "Taux d'épargne : " + SavingsRateText;
+        }
     }
 
     private static (string Text, bool IsUp) Change(Money now, Money before)
@@ -347,23 +451,36 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
 
     private void BuildShares(long? accountId, DateOnly today)
     {
-        var expenses = Statistics.CategoryBreakdown(_lines, _period, accountId);
-        (ExpenseSlices, Shares) = Donut(expenses);
+        if (accountId is not null)
+        {
+            // Un compte : les virements reçus et envoyés comptent, comme dans le flux de l'argent.
+            var flow = MoneyFlowTree.Build(_viewOps, _splits, _period, _asOf, accountId, maxBranches: DonutCategories + 1, maxLeaves: 1);
+            var names = _accountList.ToDictionary(a => a.Id, a => a.Name);
+            (IncomeSlices, IncomeShares) = StatisticsChartData.SourceDonut(flow, _categoryById, names);
+            (ExpenseSlices, Shares) = StatisticsChartData.UseDonut(flow, _categoryById, names);
+        }
+        else
+        {
+            (ExpenseSlices, Shares) = Donut(Statistics.CategoryBreakdown(_viewLines, _period, accountId));
+            (IncomeSlices, IncomeShares) = Donut(Statistics.IncomeBreakdown(_viewOps, _period, _asOf, accountId));
+        }
+
         HasShares = Shares.Count > 0;
-        var income = Statistics.IncomeBreakdown(_operationList, _period, today, accountId);
-        (IncomeSlices, IncomeShares) = Donut(income);
         HasIncomeShares = IncomeShares.Count > 0;
     }
 
-    /// <summary>Diagramme de flux de l'argent (demande de l'utilisateur du 2026-11-25) : d'où vient l'argent de la période et où il va.</summary>
+    /// <summary>
+    /// Flux de l'argent (refonte demandée par l'utilisateur le 2026-12-04) : sources → budget → catégories → détail des opérations. Sur un seul
+    /// compte, les virements reçus et envoyés en font partie ; sur tous les comptes, ils n'y figurent pas.
+    /// </summary>
     [ObservableProperty]
-    public partial IReadOnlyList<ChartSlice> FlowSources { get; set; } = [];
+    public partial IReadOnlyList<FlowChartNode> FlowNodes { get; set; } = [];
 
     [ObservableProperty]
-    public partial IReadOnlyList<ChartSlice> FlowUses { get; set; } = [];
+    public partial IReadOnlyList<FlowChartLink> FlowLinks { get; set; } = [];
 
     [ObservableProperty]
-    public partial string FlowTotalText { get; set; } = string.Empty;
+    public partial double FlowHeight { get; set; } = 360;
 
     [ObservableProperty]
     public partial bool HasFlow { get; set; }
@@ -371,80 +488,46 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial string FlowNote { get; set; } = string.Empty;
 
-    /// <summary>Index de la première destination qui n'est pas une dépense (épargne, non dépensé) : le diagramme les sépare en deux groupes.</summary>
-    [ObservableProperty]
-    public partial int FlowUseBreak { get; set; } = -1;
+    /// <summary>Nombre d'opérations détaillées par catégorie dans l'aperçu de la page (la vue agrandie en montre davantage).</summary>
+    public const int PreviewLeaves = 6;
 
     private void BuildFlow(long? accountId, DateOnly today)
     {
-        var savingsIds = SavingsOverview.SavingsAccountIds(_accountList, _typeList);
-        var flow = MoneyFlow.Build(_operationList, _splits, _period, today, savingsIds, accountId);
+        var flow = MoneyFlowTree.Build(_viewOps, _splits, _period, _asOf, accountId, maxBranches: 8, maxLeaves: PreviewLeaves);
+        var chart = StatisticsChartData.Flow(flow, _categoryById, _accountList.ToDictionary(a => a.Id, a => a.Name));
         HasFlow = !flow.IsEmpty;
-        FlowTotalText = MoneyFormatter.Format(flow.Total);
-        FlowSources = flow.Sources.Select((n, rank) => FlowSlice(n, rank, flow.Total)).ToList();
-        FlowUses = flow.Uses.Select((n, rank) => FlowSlice(n, rank + 3, flow.Total)).ToList();
-        var expenseNodes = flow.Uses.Count(n => n.Kind is FlowNodeKind.Expense or FlowNodeKind.OtherExpenses);
-        FlowUseBreak = expenseNodes > 0 && expenseNodes < flow.Uses.Count ? expenseNodes : -1;
+        FlowNodes = chart.Nodes;
+        FlowLinks = chart.Links;
+        FlowHeight = chart.Height;
         FlowNote = accountId is null
-            ? "Les virements entre vos comptes courants ne figurent pas ici ; les virements nets vers vos comptes d'épargne apparaissent comme « Épargne »."
-            : "Vue d'un seul compte : les virements ne figurent pas dans ce diagramme.";
-    }
-
-    private ChartSlice FlowSlice(FlowNode node, int rank, Money total)
-    {
-        var (label, color) = node.Kind switch
-        {
-            FlowNodeKind.Income => (CategoryLooks.Name(node.CategoryId, _categoryById), CategoryLooks.ChartColor(node.CategoryId, _categoryById, rank)),
-            FlowNodeKind.Expense => (CategoryLooks.Name(node.CategoryId, _categoryById), CategoryLooks.ChartColor(node.CategoryId, _categoryById, rank)),
-            FlowNodeKind.OtherExpenses => ($"Autres ({node.GroupedCount} catégories)", "gray"),
-            FlowNodeKind.SavingsWithdrawal => ("Retraits d'épargne", "yellow"),
-            FlowNodeKind.Shortfall => ("Pris sur vos soldes", "red"),
-            FlowNodeKind.Savings => ("Épargne (virements)", "green"),
-            _ => ("Non dépensé", "teal"),
-        };
-        var share = MoneyFlow.ShareTenths(node.Amount, total) is { } tenths ? PercentFormatter.FormatTenths(tenths) : null;
-        return new ChartSlice(label, node.Amount.Cents, color, MoneyFormatter.Format(node.Amount), share);
+            ? "Tous les comptes : les virements entre vos comptes ne font ni entrer ni sortir d'argent, ils ne figurent pas ici."
+            : "Un seul compte : l'argent reçu par virement est à gauche, l'argent envoyé par virement à droite.";
     }
 
     // Un anneau garde les six premières catégories et regroupe les autres ; la légende détaille toutes les catégories.
-    private (IReadOnlyList<ChartSlice> Slices, IReadOnlyList<ShareItem> Legend) Donut(IReadOnlyList<CategoryShare> shares)
-    {
-        var legend = shares.Select((s, rank) =>
-        {
-            var look = CategoryLooks.For(s.CategoryId, _categoryById);
-            return new ShareItem(
-                CategoryLooks.Name(s.CategoryId, _categoryById),
-                MoneyFormatter.Format(s.Amount),
-                s.PercentTenths is { } tenths ? PercentFormatter.FormatTenths(tenths) : "—",
-                s.PercentTenths is { } value ? Math.Clamp(value / 10.0, 0, 100) : 0,
-                CategoryLooks.ChartColor(s.CategoryId, _categoryById, rank),
-                look.IconKind);
-        }).ToList();
-
-        var groups = Statistics.Group(shares, DonutCategories);
-        var slices = groups.Top.Select((s, rank) => new ChartSlice(
-                legend[rank].Name, s.Amount.Cents, legend[rank].ColorKey, legend[rank].AmountText, legend[rank].PercentText + " du total"))
-            .ToList();
-        if (groups.OthersCount > 0)
-        {
-            slices.Add(new ChartSlice(
-                $"Autres ({groups.OthersCount} catégories)", groups.Others.Cents, "gray", MoneyFormatter.Format(groups.Others),
-                groups.OthersPercentTenths is { } tenths ? PercentFormatter.FormatTenths(tenths) + " du total" : null));
-        }
-
-        return (slices, legend);
-    }
+    private (IReadOnlyList<ChartSlice> Slices, IReadOnlyList<ShareItem> Legend) Donut(IReadOnlyList<CategoryShare> shares) =>
+        StatisticsChartData.Donut(shares, _categoryById, DonutCategories);
 
     private IReadOnlyList<DatePeriod> BuildMonths(ReportPeriodKind kind, DateOnly today, long? accountId)
     {
         var count = kind == ReportPeriodKind.Year ? 12 : TrendMonths;
-        var figures = Statistics.Months(_operationList, _period.End, count, today, accountId)
-            .Where(m => m.Month.Start <= today)
+        // Réel : les mois écoulés seulement ; Prévision : tous les mois de la période, les mois à venir étant prévus.
+        var figures = Statistics.Months(_viewOps, _period.End, count, _asOf, accountId)
+            .Where(m => IsForecast || m.Month.Start <= today)
             .ToList();
+        bool Predicted(DatePeriod month) => IsForecast && (month.Start > today || month.Contains(today));
         TrendTitle = kind == ReportPeriodKind.Year ? $"Cash flow mois par mois ({_period.Start.Year})" : "Cash flow sur six mois";
-        Months = ToMonthItems(figures.Select(f => (f.Month, f.Income, f.Expense, f.Net)).ToList());
-        MonthLabels = figures.Select(f => ShortMonth(f.Month)).ToList();
-        var cashFlow = CashFlowChartData.From(figures.Select(f => new CashFlowMonth(ShortMonth(f.Month), f.Income, f.Expense, null, f.Net)).ToList());
+        // Un compte : entrées et sorties, virements compris (un livret ne reçoit que des virements).
+        var flows = figures.Select(f =>
+        {
+            var a = CashFlow.AccountFlows(_viewOps, f.Month, _asOf, accountId);
+            return (f.Month, In: a.In, Out: a.Out, Net: a.Net);
+        }).ToList();
+        Months = ToMonthItems(flows.Select(f => (f.Month, f.In, f.Out, f.Net)).ToList());
+        MonthLabels = figures.Select(f => ShortMonth(f.Month) + (Predicted(f.Month) ? " (prévu)" : string.Empty)).ToList();
+        var cashFlow = CashFlowChartData.SideBySide(
+            flows.Select(f => new CashFlowMonth(ShortMonth(f.Month), f.In, f.Out, null, f.Net, Predicted(f.Month))).ToList(),
+            accountId is null ? "Revenus" : "Entrées", accountId is null ? "Dépenses" : "Sorties");
         FlowSeries = cashFlow.Series;
         FlowOverlays = cashFlow.Overlays;
 
@@ -455,44 +538,37 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
         }
 
         Int128 income = 0, expense = 0;
-        foreach (var f in figures)
+        foreach (var f in flows)
         {
-            income += f.Income.Cents;
-            expense += f.Expense.Cents;
+            income += f.In.Cents;
+            expense += f.Out.Cents;
         }
 
         var averageIncome = Money.FromCents((long)RoundedDivision.Divide(income, figures.Count));
         var averageExpense = Money.FromCents((long)RoundedDivision.Divide(expense, figures.Count));
-        AverageText = $"Moyenne mensuelle sur {figures.Count} mois : revenus {MoneyFormatter.Format(averageIncome)}, dépenses {MoneyFormatter.Format(averageExpense)}.";
+        AverageText = $"Moyenne mensuelle sur {figures.Count} mois : {(accountId is null ? "revenus" : "entrées")} {MoneyFormatter.Format(averageIncome)}, "
+            + $"{(accountId is null ? "dépenses" : "sorties")} {MoneyFormatter.Format(averageExpense)}.";
         return figures.Select(f => f.Month).ToList();
     }
 
     private void BuildBalances(IReadOnlyList<DatePeriod> months, DateOnly today, long? accountId)
     {
         BalanceTitle = accountId is null ? "Solde des comptes actifs et de l'épargne" : "Solde du compte";
-        var points = Statistics.BalanceEvolution(_accountList, _operationList, months, today, accountId);
-        Balances = points.Select(p => new BalanceItem(FrenchDate.MonthYearTitle(p.Month.Start), MoneyFormatter.Format(p.Balance), p.Balance.Sign < 0)).ToList();
-        var series = new List<ChartSeries>
-        {
-            new(accountId is null ? "Tous les comptes actifs" : "Solde du compte", "AccentBrush",
-                AlignTo(months, points, p => p.Balance), AlignTexts(months, points, p => p.Balance), Area: true),
-        };
+        // Solde en fin de mois (aujourd'hui pour le mois en cours) ; en Prévision, les mois à venir sont projetés (pointillés).
+        var points = KnownFuture.BalancesByPeriod(_accountList, _viewOps, months, today, accountId);
+        Balances = points.Select(p => new BalanceItem(FrenchDate.MonthYearTitle(p.Month.Start), MoneyFormatter.Format(p.Total), p.Total.Sign < 0)).ToList();
+        var series = new List<ChartSeries>(StatisticsChartData.ProjectedLine(points, accountId is null ? "Tous les comptes actifs" : "Solde du compte", "AccentBrush"));
 
         var ids = SavingsOverview.SavingsAccountIds(_accountList, _typeList);
         if (accountId is null && _typeList.Any(t => t.IsSavings))
         {
-            var savings = Statistics.BalanceEvolution(_accountList.Where(a => ids.Contains(a.Id) && a.State == AccountState.Active), _operationList, months, today);
-            series.Add(new ChartSeries("Épargne", "IncomeBrush", AlignTo(months, savings, p => p.Balance), AlignTexts(months, savings, p => p.Balance), Area: true));
+            var savings = KnownFuture.BalancesByPeriod(_accountList.Where(a => ids.Contains(a.Id)), _viewOps, months, today);
+            series.AddRange(StatisticsChartData.ProjectedLine(savings, "Épargne", "IncomeBrush"));
         }
 
         BalanceSeries = series;
     }
 
-    private static List<double?> AlignTo(IReadOnlyList<DatePeriod> months, IReadOnlyList<BalancePoint> points, Func<BalancePoint, Money> value) =>
-        months.Select(m => points.FirstOrDefault(p => p.Month == m) is { } p ? (double?)value(p).Cents / 100 : null).ToList();
-
-    private static List<string> AlignTexts(IReadOnlyList<DatePeriod> months, IReadOnlyList<BalancePoint> points, Func<BalancePoint, Money> value) =>
-        months.Select(m => points.FirstOrDefault(p => p.Month == m) is { } p ? MoneyFormatter.Format(value(p)) : "—").ToList();
 
     // Épargne : versements et retraits du mois (présentés à part des revenus et dépenses, §16) et total de l'épargne en fin de mois.
     private void BuildSavings(IReadOnlyList<DatePeriod> months, DateOnly today)
@@ -507,11 +583,11 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
         }
 
         var savingsAccounts = _accountList.Where(a => ids.Contains(a.Id) && a.State == AccountState.Active).ToList();
-        var totals = Statistics.BalanceEvolution(savingsAccounts, _operationList, months, today).ToDictionary(p => p.Month);
+        var totals = KnownFuture.BalancesByPeriod(savingsAccounts, _viewOps, months, today).ToDictionary(p => p.Month);
         var rows = months.Select(month =>
         {
-            var flows = SavingsOverview.Flows(_operationList, ids, month, today);
-            return (month, flows.Deposits, flows.Withdrawals, totals.TryGetValue(month, out var point) ? point.Balance : Money.Zero);
+            var flows = SavingsOverview.Flows(_viewOps, ids, month, AsOf(month));
+            return (month, flows.Deposits, flows.Withdrawals, totals.TryGetValue(month, out var point) ? point.Total : Money.Zero);
         }).ToList();
         SavingsMonths = ToMonthItems(rows);
         SavingsFlowSeries =
@@ -536,7 +612,7 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
             return;
         }
 
-        var overview = BudgetOverview.Build(BudgetPeriodKind.Monthly, _period, _categoryList, _budgetList, _lines);
+        var overview = BudgetOverview.Build(BudgetPeriodKind.Monthly, _period, _categoryList, _budgetList, _viewLines);
         var totals = overview.Totals;
         BudgetedText = MoneyFormatter.Format(totals.Budgeted);
         SpentWithBudgetText = MoneyFormatter.Format(totals.SpentWithBudget);
@@ -553,7 +629,7 @@ public partial class StatisticsViewModel : ViewModelBase, IRefreshablePage
 
     private void BuildComparison(DatePeriod previous, long? accountId)
     {
-        Comparison = Statistics.Compare(_lines, _period, previous, accountId)
+        Comparison = Statistics.Compare(_viewLines, _period, previous, accountId)
             .Select(c =>
             {
                 var look = CategoryLooks.For(c.CategoryId, _categoryById);

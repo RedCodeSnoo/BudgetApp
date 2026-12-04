@@ -45,15 +45,22 @@
 
     <StackPanel Spacing="22">
         <!-- En-tête : titre, choix Mois / Année, compte. -->
-        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
-            <controls:PageHeader Title="Statistiques" Subtitle="Vos données réelles : opérations effectives, sans virements internes ni ajustements" />
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="14">
+            <controls:PageHeader Title="Statistiques" Subtitle="Vos revenus et dépenses, sans virements internes ni ajustements" />
+            <!-- Réel : ce qui est fait ; Prévision : toute la période, opérations prévues et récurrentes comprises (comme au tableau de bord). -->
             <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <Button Classes="segment" Classes.selected="{Binding IsRealMode}" Command="{Binding ShowRealCommand}" Content="Réel" />
+                    <Button Classes="segment" Classes.selected="{Binding IsForecast}" Command="{Binding ShowForecastCommand}" Content="Prévision" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Classes="segmented" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal">
                     <Button Classes="segment" Classes.selected="{Binding IsMonth}" Command="{Binding ShowMonthCommand}" Content="Mois" />
                     <Button Classes="segment" Classes.selected="{Binding IsYear}" Command="{Binding ShowYearCommand}" Content="Année" />
                 </StackPanel>
             </Border>
-            <ComboBox Grid.Column="2" ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}" ItemTemplate="{StaticResource ChoiceTemplate}"
+            <ComboBox Grid.Column="3" ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}" ItemTemplate="{StaticResource ChoiceTemplate}"
                       MinWidth="200" VerticalAlignment="Center" AutomationProperties.Name="Compte" />
         </Grid>
 
@@ -65,6 +72,8 @@
             <Button Grid.Column="2" Classes="icon-action" Command="{Binding NextPeriodCommand}" ToolTip.Tip="Période suivante" AutomationProperties.Name="Période suivante">
                 <controls:Icon Kind="chevron-right" />
             </Button>
+            <TextBlock Grid.Column="3" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding ModeNote}" TextWrapping="Wrap"
+                       VerticalAlignment="Center" Margin="16,0" />
             <Button Grid.Column="4" Content="Période en cours" Command="{Binding CurrentPeriodCommand}" />
         </Grid>
 
@@ -76,18 +85,15 @@
         <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="16">
             <Border Classes="hero">
                 <StackPanel Spacing="6">
-                    <TextBlock Classes="soft" Text="Solde de la période" FontSize="13" />
+                    <TextBlock Classes="soft" Text="{Binding NetLabel}" FontSize="13" />
                     <TextBlock Classes="kpi" Text="{Binding NetText}" />
-                    <TextBlock Classes="soft" FontSize="12">
-                        <Run Text="Taux d'épargne : " />
-                        <Run Text="{Binding SavingsRateText}" FontWeight="SemiBold" />
-                    </TextBlock>
+                    <TextBlock Classes="soft" FontSize="12" Text="{Binding HeroDetail}" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
             <Border Grid.Column="1" Classes="card">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="6">
-                        <TextBlock Classes="caption" Text="Revenus" />
+                        <TextBlock Classes="caption" Text="{Binding IncomeLabel}" />
                         <TextBlock Classes="kpi" Text="{Binding IncomeText}" />
                         <TextBlock Classes="caption" TextWrapping="Wrap">
                             <Run Text="{Binding IncomeChangeText}" />
@@ -103,7 +109,7 @@
             <Border Grid.Column="2" Classes="card">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="6">
-                        <TextBlock Classes="caption" Text="Dépenses" />
+                        <TextBlock Classes="caption" Text="{Binding ExpenseLabel}" />
                         <TextBlock Classes="kpi" Text="{Binding ExpenseText}" />
                         <TextBlock Classes="caption" TextWrapping="Wrap">
                             <Run Text="{Binding ExpenseChangeText}" />
@@ -133,13 +139,17 @@
         <!-- Diagramme de flux : d'où vient l'argent de la période et où il va (demande de l'utilisateur du 2026-11-25). -->
         <Border Classes="card">
             <StackPanel Spacing="10">
-                <TextBlock Classes="section-title" Text="Flux de l'argent" />
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="section-title" Text="Flux de l'argent" />
+                    <Button Grid.Column="1" Content="Agrandir" Command="{Binding OpenChartCommand}" CommandParameter="flow"
+                            ToolTip.Tip="Ouvrir en grand et choisir la période (jour, semaine, mois, année)" />
+                </Grid>
                 <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
-                           Text="À gauche, d'où vient l'argent ; à droite, où il va. L'épaisseur de chaque ruban est proportionnelle au montant. Survolez un bloc pour le détail." />
+                           Text="D'où vient l'argent → budget → catégories → détail des opérations de chaque catégorie. L'épaisseur de chaque ruban est proportionnelle au montant. Survolez un bloc pour le détail ; cliquez pour l'agrandir." />
                 <TextBlock Classes="secondary" Text="Aucun mouvement sur cette période." IsVisible="{Binding !HasFlow}" />
-                <charts:SankeyChart Sources="{Binding FlowSources}" Uses="{Binding FlowUses}" CenterTitle="Total" CenterValue="{Binding FlowTotalText}"
-                                    UsesGroupBreak="{Binding FlowUseBreak}" SourcesTitle="D'où vient l'argent" FirstGroupTitle="Dépenses"
-                                    SecondGroupTitle="Épargne et reste" Height="520" IsVisible="{Binding HasFlow}" />
+                <Button Classes="chart-open" Command="{Binding OpenChartCommand}" CommandParameter="flow" IsVisible="{Binding HasFlow}">
+                    <charts:FlowTreeChart Nodes="{Binding FlowNodes}" Links="{Binding FlowLinks}" Height="{Binding FlowHeight}" />
+                </Button>
                 <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" Text="{Binding FlowNote}" IsVisible="{Binding HasFlow}" />
             </StackPanel>
         </Border>
@@ -148,22 +158,32 @@
         <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
             <Border Classes="card">
                 <StackPanel Spacing="14">
-                    <TextBlock Classes="section-title" Text="Où va votre argent" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="section-title" Text="Où va votre argent" />
+                        <Button Grid.Column="1" Content="Agrandir" Command="{Binding OpenChartCommand}" CommandParameter="expenses" />
+                    </Grid>
                     <TextBlock Classes="secondary" Text="Aucune dépense sur cette période." IsVisible="{Binding !HasShares}" />
                     <Grid ColumnDefinitions="220,*" ColumnSpacing="20" IsVisible="{Binding HasShares}">
-                        <charts:DonutChart Slices="{Binding ExpenseSlices}" CenterTitle="Dépenses" CenterValue="{Binding ExpenseText}"
-                                           Width="220" Height="220" VerticalAlignment="Top" />
+                        <Button Classes="chart-open" Command="{Binding OpenChartCommand}" CommandParameter="expenses" VerticalAlignment="Top">
+                            <charts:DonutChart Slices="{Binding ExpenseSlices}" CenterTitle="Dépenses" CenterValue="{Binding ExpenseText}"
+                                               Width="220" Height="220" VerticalAlignment="Top" />
+                        </Button>
                         <ItemsControl Grid.Column="1" ItemsSource="{Binding Shares}" ItemTemplate="{StaticResource LegendTemplate}" />
                     </Grid>
                 </StackPanel>
             </Border>
             <Border Grid.Column="1" Classes="card">
                 <StackPanel Spacing="14">
-                    <TextBlock Classes="section-title" Text="D'où vient votre argent" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="section-title" Text="D'où vient votre argent" />
+                        <Button Grid.Column="1" Content="Agrandir" Command="{Binding OpenChartCommand}" CommandParameter="income" />
+                    </Grid>
                     <TextBlock Classes="secondary" Text="Aucun revenu sur cette période." IsVisible="{Binding !HasIncomeShares}" />
                     <Grid ColumnDefinitions="220,*" ColumnSpacing="20" IsVisible="{Binding HasIncomeShares}">
-                        <charts:DonutChart Slices="{Binding IncomeSlices}" CenterTitle="Revenus" CenterValue="{Binding IncomeText}"
-                                           Width="220" Height="220" VerticalAlignment="Top" />
+                        <Button Classes="chart-open" Command="{Binding OpenChartCommand}" CommandParameter="income" VerticalAlignment="Top">
+                            <charts:DonutChart Slices="{Binding IncomeSlices}" CenterTitle="Revenus" CenterValue="{Binding IncomeText}"
+                                               Width="220" Height="220" VerticalAlignment="Top" />
+                        </Button>
                         <ItemsControl Grid.Column="1" ItemsSource="{Binding IncomeShares}" ItemTemplate="{StaticResource LegendTemplate}" />
                     </Grid>
                 </StackPanel>
@@ -172,17 +192,29 @@
 
         <Border Classes="card">
             <StackPanel Spacing="12">
-                <TextBlock Classes="section-title" Text="{Binding TrendTitle}" />
-                <charts:BarChart Labels="{Binding MonthLabels}" Series="{Binding FlowSeries}" Stacked="True" Overlays="{Binding FlowOverlays}" Height="300" />
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="section-title" Text="{Binding TrendTitle}" />
+                    <Button Grid.Column="1" Content="Agrandir" Command="{Binding OpenChartCommand}" CommandParameter="cashflow"
+                            ToolTip.Tip="Ouvrir en grand : par jour, semaine, mois ou année, avec les périodes à venir" />
+                </Grid>
+                <Button Classes="chart-open" Command="{Binding OpenChartCommand}" CommandParameter="cashflow">
+                    <charts:BarChart Labels="{Binding MonthLabels}" Series="{Binding FlowSeries}" Overlays="{Binding FlowOverlays}" ShowValues="True" Height="300" />
+                </Button>
                 <TextBlock Classes="caption" Text="{Binding AverageText}" />
             </StackPanel>
         </Border>
 
         <Border Classes="card">
             <StackPanel Spacing="12">
-                <TextBlock Classes="section-title" Text="{Binding BalanceTitle}" />
-                <TextBlock Classes="caption" Text="Solde en fin de mois ; aujourd'hui pour le mois en cours. Survolez le graphique pour lire les montants." />
-                <charts:LineChart Labels="{Binding MonthLabels}" Series="{Binding BalanceSeries}" Height="260" />
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="section-title" Text="{Binding BalanceTitle}" />
+                    <Button Grid.Column="1" Content="Agrandir" Command="{Binding OpenChartCommand}" CommandParameter="balances"
+                            ToolTip.Tip="Ouvrir en grand : par jour, semaine, mois ou année, avec la projection" />
+                </Grid>
+                <TextBlock Classes="caption" Text="Solde en fin de mois ; aujourd'hui pour le mois en cours. Survolez le graphique pour lire les montants ; cliquez pour l'agrandir." />
+                <Button Classes="chart-open" Command="{Binding OpenChartCommand}" CommandParameter="balances">
+                    <charts:LineChart Labels="{Binding MonthLabels}" Series="{Binding BalanceSeries}" Height="260" />
+                </Button>
             </StackPanel>
         </Border>
 

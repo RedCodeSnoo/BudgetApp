@@ -106,15 +106,12 @@
                 <StackPanel Spacing="12" IsVisible="{Binding HasSavingsType}">
                     <Border Classes="hero" HorizontalAlignment="Left" MinWidth="320">
                         <StackPanel Spacing="4">
-                            <TextBlock Classes="soft" Text="Total de l'épargne (comptes actifs)" />
+                            <TextBlock Classes="soft" Text="{Binding SavingsTotalLabel}" />
                             <TextBlock Classes="kpi" FontSize="30" Text="{Binding SavingsTotalText}" />
                         </StackPanel>
                     </Border>
                     <TextBlock Classes="secondary" Text="Aucun compte actif de type épargne." IsVisible="{Binding !HasSavingsAccounts}" />
                     <ItemsControl ItemsSource="{Binding SavingsAccounts}" ItemTemplate="{StaticResource SavingsAccountTemplate}" />
-
-                    <TextBlock Text="Évolution sur douze mois (solde en fin de mois, aujourd'hui pour le mois en cours)" FontWeight="SemiBold" Margin="0,8,0,0" />
-                    <charts:LineChart Labels="{Binding EvolutionLabels}" Series="{Binding EvolutionSeries}" IncludeZero="False" Height="240" />
 
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,8,0,0">
                         <Button Classes="icon-action" Command="{Binding PreviousMonthCommand}" ToolTip.Tip="Mois précédent" AutomationProperties.Name="Mois précédent">
@@ -126,6 +123,14 @@
                             <controls:Icon Kind="chevron-right" />
                         </Button>
                     </Grid>
+
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding EvolutionTitle}" FontWeight="SemiBold" />
+                        <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                                   Text="Une barre par mois : votre épargne en fin de mois (aujourd'hui pour le mois en cours). Barres estompées : projection sur un an après le mois choisi (mis en valeur), avec vos opérations prévues et vos opérations récurrentes (virements automatiques…) ; vos habitudes ne sont pas estimées." />
+                    </StackPanel>
+                    <charts:BarChart Labels="{Binding EvolutionLabels}" Series="{Binding EvolutionSeries}" HighlightIndex="{Binding EvolutionHighlight}" Height="260" />
+                    <TextBlock Text="{Binding FlowsCaption}" FontWeight="SemiBold" Margin="0,4,0,0" />
                     <Grid ColumnDefinitions="*,*,*,*,*" ColumnSpacing="12">
                         <StackPanel Spacing="2">
                             <TextBlock Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="Versements" />

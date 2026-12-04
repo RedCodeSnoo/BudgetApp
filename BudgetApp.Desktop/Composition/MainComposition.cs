@@ -100,7 +100,6 @@ public static class MainComposition
             repository,
             operationRepository,
             categoryRepository,
-            budgetRepository,
             clock,
             dialogs.ShowOperationFormAsync,
             (title, message) => dialogs.ShowMessageAsync(title, message),
@@ -147,18 +146,24 @@ public static class MainComposition
         accounts.OpenReconciliation = account => dialogs.ShowReconciliationAsync(new ReconciliationViewModel(
             reconciliationRepository, operationRepository, account, Today, (title, message) => dialogs.ShowMessageAsync(title, message)));
         accounts.Refresh();
+        savings.SeriesSource = seriesRepository.GetSeries;
         savings.Refresh();
         home.EnvelopeSource = () => envelopeRepository.GetData().Envelopes;
+        home.SeriesSource = seriesRepository.GetSeries;
+        home.Refresh();
         // Calendrier jour par jour (demande de l'utilisateur du 2026-11-28) ; son détail s'ouvre par-dessus l'application.
         var calendar = new CalendarViewModel(repository, operationRepository, seriesRepository, categoryRepository, clock);
+        // Statistiques : graphiques agrandis par-dessus l'application (demande de l'utilisateur du 2026-12-04).
+        var statistics = new StatisticsViewModel(operationRepository, repository, categoryRepository, budgetRepository, clock);
+        var forecasts = new ForecastsViewModel(repository, operationRepository, categoryRepository, budgetRepository, seriesRepository, clock);
         var pages = new MainPages(
             Dashboard: home,
             Recurring: recurring,
             Savings: savings,
             Budgets: budgets,
             BudgetSavings: new BudgetSavingsViewModel(operationRepository, repository, categoryRepository, budgetRepository, clock),
-            Forecasts: new ForecastsViewModel(repository, operationRepository, categoryRepository, budgetRepository, seriesRepository, clock),
-            Statistics: new StatisticsViewModel(operationRepository, repository, categoryRepository, budgetRepository, clock),
+            Forecasts: forecasts,
+            Statistics: statistics,
             Calendar: calendar);
 
         MainViewModel? main = null;
@@ -211,6 +216,12 @@ public static class MainComposition
         }, data, updates);
         main = new MainViewModel(settings, saveSettings, accounts, categories, operations, pages, settingsPage);
         calendar.ShowOverlay = main.ShowOverlay;
+        statistics.ShowOverlay = main.ShowOverlay;
+        statistics.CloseOverlay = () => main.CloseOverlayCommand.Execute(null);
+        statistics.SeriesSource = seriesRepository.GetSeries;
+        forecasts.ShowOverlay = main.ShowOverlay;
+        forecasts.CloseOverlay = () => main.CloseOverlayCommand.Execute(null);
+        statistics.Refresh();
         calendar.CloseOverlay = () => main.CloseOverlayCommand.Execute(null);
         updates.UpdateFound += found => main.ShowUpdateBanner(found.LatestVersionText);
         return new MainComposed(main, seriesRepository, dialogs, updates);

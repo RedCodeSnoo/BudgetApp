@@ -29,9 +29,29 @@ public sealed class BarChart : ChartBase
     public static readonly StyledProperty<IReadOnlyList<string>?> TotalTextsProperty =
         AvaloniaProperty.Register<BarChart, IReadOnlyList<string>?>(nameof(TotalTexts));
 
+    public static readonly StyledProperty<bool> ShowValuesProperty =
+        AvaloniaProperty.Register<BarChart, bool>(nameof(ShowValues));
+
+    public static readonly StyledProperty<int> HighlightIndexProperty =
+        AvaloniaProperty.Register<BarChart, int>(nameof(HighlightIndex), -1);
+
     static BarChart()
     {
-        AffectsRender<BarChart>(LabelsProperty, SeriesProperty, StackedProperty, OverlaysProperty, TotalTextsProperty);
+        AffectsRender<BarChart>(LabelsProperty, SeriesProperty, StackedProperty, OverlaysProperty, TotalTextsProperty, ShowValuesProperty, HighlightIndexProperty);
+    }
+
+    /// <summary>Écrit le montant (court) au-dessus de chaque barre, en mode groupé.</summary>
+    public bool ShowValues
+    {
+        get => GetValue(ShowValuesProperty);
+        set => SetValue(ShowValuesProperty, value);
+    }
+
+    /// <summary>Groupe mis en valeur (le mois choisi), ou −1.</summary>
+    public int HighlightIndex
+    {
+        get => GetValue(HighlightIndexProperty);
+        set => SetValue(HighlightIndexProperty, value);
     }
 
     public IReadOnlyList<string>? Labels
@@ -106,6 +126,8 @@ public sealed class BarChart : ChartBase
         var hovered = Hover is { } h && plot.Contains(h) ? (int)((h.X - plot.Left) / groupWidth) : -1;
         if (hovered >= labels.Count)
             hovered = -1;
+        if (HighlightIndex >= 0 && HighlightIndex < labels.Count)
+            context.DrawRectangle(Brush("AccentSoftBrush"), null, new Rect(plot.Left + HighlightIndex * groupWidth + 1, plot.Top, groupWidth - 2, plot.Height), 8, 8);
         if (hovered >= 0)
             context.DrawRectangle(Brush("NavHoverBrush"), null, new Rect(plot.Left + hovered * groupWidth + 2, plot.Top, groupWidth - 4, plot.Height), 8, 8);
 
@@ -118,7 +140,7 @@ public sealed class BarChart : ChartBase
         var everyOther = groupWidth < 46 ? (int)Math.Ceiling(46 / groupWidth) : 1;
         for (var i = 0; i < labels.Count; i += everyOther)
         {
-            var label = Text(labels[i], 11, Brush("TextSecondaryBrush"));
+            var label = Text(labels[i], 11, Brush(i == HighlightIndex ? "TextPrimaryBrush" : "TextSecondaryBrush"));
             context.DrawText(label, new Point(plot.Left + i * groupWidth + groupWidth / 2 - label.Width / 2, plot.Bottom + 6));
         }
 
@@ -134,7 +156,7 @@ public sealed class BarChart : ChartBase
             foreach (var s in stacked ? series.Reverse() : series)
             {
                 if (hovered < s.ValueTexts.Count && (!stacked || (hovered < s.Values.Count && s.Values[hovered] is { } v && v != 0)))
-                    lines.Add((Brush(s.ColorKey), $"{s.Name}{(s.Dashed ? " (prévision)" : string.Empty)} : {s.ValueTexts[hovered]}"));
+                    lines.Add((Brush(s.ColorKey), $"{s.Name}{(s.IsDashedAt(hovered) ? " (prévision)" : string.Empty)} : {s.ValueTexts[hovered]}"));
             }
 
             if (TotalTexts is { } totals && hovered < totals.Count)
@@ -149,7 +171,8 @@ public sealed class BarChart : ChartBase
     {
         if (series.Count == 0)
             return;
-        var barWidth = Math.Min(26, groupWidth * 0.72 / series.Count);
+        // Une seule série (un solde par mois) : des barres plus larges ; plusieurs séries côte à côte : 26 pixels au plus chacune.
+        var barWidth = Math.Min(series.Count == 1 ? 56 : 26, groupWidth * 0.72 / series.Count);
         for (var i = 0; i < count; i++)
         {
             var groupLeft = plot.Left + i * groupWidth + (groupWidth - barWidth * series.Count - 4 * (series.Count - 1)) / 2;
@@ -159,7 +182,14 @@ public sealed class BarChart : ChartBase
                     continue;
                 var top = Math.Min(y(value), zero);
                 var height = Math.Max(1.5, Math.Abs(y(value) - zero));
-                DrawBar(context, new Rect(groupLeft + s * (barWidth + 4), top, barWidth, height), series[s], 5);
+                var bar = new Rect(groupLeft + s * (barWidth + 4), top, barWidth, height);
+                DrawBar(context, bar, series[s], 5, series[s].IsDashedAt(i));
+                if (ShowValues && value != 0)
+                {
+                    var text = Text(CompactText(value), 10, Brush("TextSecondaryBrush"));
+                    var textY = value >= 0 ? bar.Top - text.Height - 2 : bar.Bottom + 2;
+                    context.DrawText(text, new Point(bar.Center.X - text.Width / 2, textY));
+                }
             }
         }
     }
@@ -193,7 +223,7 @@ public sealed class BarChart : ChartBase
                 using (context.PushClip(clip))
                 {
                     foreach (var (rect, s) in segments)
-                        DrawBar(context, rect, s, 0);
+                        DrawBar(context, rect, s, 0, s.IsDashedAt(i));
                     foreach (var (rect, _) in segments.Take(segments.Count - 1))
                         context.DrawLine(separator, positive ? rect.TopLeft : rect.BottomLeft, positive ? rect.TopRight : rect.BottomRight);
                 }
@@ -201,10 +231,10 @@ public sealed class BarChart : ChartBase
         }
     }
 
-    private void DrawBar(DrawingContext context, Rect rect, ChartSeries series, double radius)
+    private void DrawBar(DrawingContext context, Rect rect, ChartSeries series, double radius, bool dashed)
     {
         var brush = Brush(series.ColorKey);
-        if (series.Dashed)
+        if (dashed)
         {
             using (context.PushOpacity(0.35))
                 context.DrawRectangle(brush, null, rect, radius, radius);

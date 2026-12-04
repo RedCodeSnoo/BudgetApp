@@ -1,0 +1,92 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             xmlns:charts="using:BudgetApp.Desktop.Controls.Charts"
+             x:Class="BudgetApp.Desktop.Views.ChartExplorerView"
+             x:DataType="vm:ChartExplorerViewModel"
+             MaxWidth="1800" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+    <!-- Un graphique des Statistiques en grand, avec sa propre période et son compte. Échap, la croix ou un clic à côté le ferment. -->
+    <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="26,22" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+            BoxShadow="0 20 60 0 #66000000">
+        <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="14">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="Bold" />
+                    <TextBlock Classes="secondary" Text="{Binding PeriodText}" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="icon-action" Command="{Binding CloseCommand}" ToolTip.Tip="Fermer" AutomationProperties.Name="Fermer" VerticalAlignment="Top">
+                    <controls:Icon Kind="window-close" />
+                </Button>
+            </Grid>
+
+            <!-- Réglages : pas (jour, semaine, mois, année), période, compte. -->
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,240" ColumnSpacing="8">
+                <Border Classes="segmented" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Classes="segment" Classes.selected="{Binding IsDay}" Command="{Binding ShowDayCommand}" Content="Jour" />
+                        <Button Classes="segment" Classes.selected="{Binding IsWeek}" Command="{Binding ShowWeekCommand}" Content="Semaine" />
+                        <Button Classes="segment" Classes.selected="{Binding IsMonth}" Command="{Binding ShowMonthCommand}" Content="Mois" />
+                        <Button Classes="segment" Classes.selected="{Binding IsYear}" Command="{Binding ShowYearCommand}" Content="Année" />
+                    </StackPanel>
+                </Border>
+                <Button Grid.Column="1" Classes="icon-action" Command="{Binding PreviousCommand}" ToolTip.Tip="Période précédente" AutomationProperties.Name="Période précédente" Margin="12,0,0,0">
+                    <controls:Icon Kind="chevron-left" />
+                </Button>
+                <Button Grid.Column="2" Classes="icon-action" Command="{Binding NextCommand}" ToolTip.Tip="Période suivante" AutomationProperties.Name="Période suivante">
+                    <controls:Icon Kind="chevron-right" />
+                </Button>
+                <Button Grid.Column="3" Content="Aujourd'hui" Command="{Binding TodayCommand}" />
+                <Border Grid.Column="5" Classes="segmented" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Classes="segment" Classes.selected="{Binding IsRealMode}" Command="{Binding ShowRealCommand}" Content="Réel" />
+                        <Button Classes="segment" Classes.selected="{Binding IsForecast}" Command="{Binding ShowForecastCommand}" Content="Prévision" />
+                    </StackPanel>
+                </Border>
+                <ComboBox Grid.Column="6" ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Compte du graphique">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:FilterChoiceViewModel">
+                            <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </Grid>
+
+            <TextBlock Grid.Row="2" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding Note}" TextWrapping="Wrap" />
+
+            <Panel Grid.Row="3">
+                <TextBlock Classes="secondary" Text="Aucune opération sur cette période." IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="0,40" />
+
+                <ScrollViewer IsVisible="{Binding IsFlow}" HorizontalScrollBarVisibility="Disabled">
+                    <charts:FlowTreeChart Nodes="{Binding FlowNodes}" Links="{Binding FlowLinks}" Height="{Binding FlowHeight}" />
+                </ScrollViewer>
+
+                <Grid IsVisible="{Binding IsDonut}" ColumnDefinitions="360,*" ColumnSpacing="28">
+                    <charts:DonutChart Slices="{Binding Slices}" CenterTitle="Total" CenterValue="{Binding TotalText}" Width="340" Height="340" Thickness="40"
+                                       VerticalAlignment="Top" />
+                    <ScrollViewer Grid.Column="1">
+                        <ItemsControl ItemsSource="{Binding Legend}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ShareItem">
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" Margin="0,5">
+                                        <controls:AccountAvatar ColorKey="{Binding ColorKey}" IconKind="{Binding IconKind}" Width="32" Height="32" />
+                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding Bar}" Height="6" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="{Binding PercentText}" Classes="secondary" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" Text="{Binding AmountText}" FontWeight="SemiBold" VerticalAlignment="Center" MinWidth="100" TextAlignment="Right" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+
+                <charts:BarChart IsVisible="{Binding IsCashFlow}" Labels="{Binding Labels}" Series="{Binding Series}" Overlays="{Binding Overlays}" ShowValues="True" />
+                <charts:LineChart IsVisible="{Binding IsBalances}" Labels="{Binding Labels}" Series="{Binding Series}" IncludeZero="False" />
+            </Panel>
+        </Grid>
+    </Border>
+</UserControl>

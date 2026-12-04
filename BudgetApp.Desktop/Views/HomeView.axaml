@@ -33,7 +33,7 @@
 
         <StackPanel Spacing="22" IsVisible="{Binding HasData}">
             <!-- Choix du compte et du mois : la période des revenus et dépenses est toujours écrite. -->
-            <Grid ColumnDefinitions="260,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+            <Grid ColumnDefinitions="260,Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
                 <ComboBox ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}" HorizontalAlignment="Stretch"
                           AutomationProperties.Name="Compte affiché">
                     <ComboBox.ItemTemplate>
@@ -42,14 +42,23 @@
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
-                <Button Grid.Column="2" Classes="icon-action" Command="{Binding PreviousMonthCommand}" ToolTip.Tip="Mois précédent" AutomationProperties.Name="Mois précédent">
+                <!-- Réel : ce qui est fait ; Prévision : tout le mois, opérations prévues et récurrentes comprises. -->
+                <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Classes="segment" Classes.selected="{Binding IsRealMode}" Command="{Binding ShowRealCommand}" Content="Réel"
+                                ToolTip.Tip="Ce qui est déjà fait : soldes réels d'aujourd'hui" />
+                        <Button Classes="segment" Classes.selected="{Binding IsForecast}" Command="{Binding ShowForecastCommand}" Content="Prévision"
+                                ToolTip.Tip="Tout le mois, avec les opérations prévues et récurrentes : patrimoine prévu en fin de mois" />
+                    </StackPanel>
+                </Border>
+                <Button Grid.Column="3" Classes="icon-action" Command="{Binding PreviousMonthCommand}" ToolTip.Tip="Mois précédent" AutomationProperties.Name="Mois précédent">
                     <controls:Icon Kind="chevron-left" />
                 </Button>
-                <TextBlock Grid.Column="3" Text="{Binding MonthText}" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" MinWidth="150" TextAlignment="Center" />
-                <Button Grid.Column="4" Classes="icon-action" Command="{Binding NextMonthCommand}" ToolTip.Tip="Mois suivant" AutomationProperties.Name="Mois suivant">
+                <TextBlock Grid.Column="4" Text="{Binding MonthText}" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" MinWidth="150" TextAlignment="Center" />
+                <Button Grid.Column="5" Classes="icon-action" Command="{Binding NextMonthCommand}" ToolTip.Tip="Mois suivant" AutomationProperties.Name="Mois suivant">
                     <controls:Icon Kind="chevron-right" />
                 </Button>
-                <Button Grid.Column="5" Content="Mois en cours" Command="{Binding CurrentMonthCommand}" IsVisible="{Binding !IsCurrentMonth}" />
+                <Button Grid.Column="6" Content="Mois en cours" Command="{Binding CurrentMonthCommand}" IsVisible="{Binding !IsCurrentMonth}" />
             </Grid>
 
             <!-- Indicateurs : patrimoine (carte en dégradé), revenus, dépenses, solde du mois. -->
@@ -61,13 +70,13 @@
                             <TextBlock Grid.Column="1" Classes="soft" Text="{Binding BalanceLabel}" TextWrapping="Wrap" FontSize="13" />
                         </Grid>
                         <TextBlock Classes="kpi" FontSize="30" Text="{Binding BalanceText}" />
-                        <TextBlock Classes="soft" Text="Soldes réels, aujourd'hui" FontSize="12" />
+                        <TextBlock Classes="soft" Text="{Binding BalanceCaption}" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
                 <Border Grid.Column="1" Classes="card">
                     <Grid ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="6">
-                            <TextBlock Classes="caption" Text="Revenus du mois" />
+                            <TextBlock Classes="caption" Text="{Binding IncomeLabel}" />
                             <TextBlock Classes="kpi" Text="{Binding IncomeText}" />
                             <TextBlock Classes="caption" Text="{Binding MonthText}" />
                         </StackPanel>
@@ -79,7 +88,7 @@
                 <Border Grid.Column="2" Classes="card">
                     <Grid ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="6">
-                            <TextBlock Classes="caption" Text="Dépenses du mois" />
+                            <TextBlock Classes="caption" Text="{Binding ExpenseLabel}" />
                             <TextBlock Classes="kpi" Text="{Binding ExpenseText}" />
                             <TextBlock Classes="caption" Text="{Binding MonthText}" />
                         </StackPanel>
@@ -91,7 +100,7 @@
                 <Border Grid.Column="3" Classes="card">
                     <Grid ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="6">
-                            <TextBlock Classes="caption" Text="Revenus − dépenses" />
+                            <TextBlock Classes="caption" Text="{Binding NetLabel}" />
                             <TextBlock Classes="kpi" Classes.negative="{Binding IsNetNegative}" Text="{Binding NetText}" />
                             <TextBlock Classes="caption" Text="Virements et ajustements exclus" TextWrapping="Wrap" />
                         </StackPanel>
@@ -123,7 +132,7 @@
             <Grid ColumnDefinitions="*,1.3*" ColumnSpacing="16">
                 <Border Classes="card">
                     <StackPanel Spacing="12">
-                        <TextBlock Classes="section-title" Text="Dépenses du mois par catégorie" />
+                        <TextBlock Classes="section-title" Text="{Binding ExpensesTitle}" />
                         <TextBlock Classes="secondary" Text="Aucune dépense ce mois-ci." IsVisible="{Binding !HasExpenses}" />
                         <Grid ColumnDefinitions="170,*" ColumnSpacing="16" IsVisible="{Binding HasExpenses}">
                             <charts:DonutChart Slices="{Binding ExpenseSlices}" CenterTitle="Dépenses" CenterValue="{Binding ExpenseText}"
@@ -147,59 +156,74 @@
                 </Border>
                 <Border Grid.Column="1" Classes="card">
                     <StackPanel Spacing="12">
-                        <TextBlock Classes="section-title" Text="Cash flow sur six mois" />
-                        <charts:BarChart Labels="{Binding MonthLabels}" Series="{Binding FlowSeries}" Stacked="True" Overlays="{Binding FlowOverlays}" Height="250" />
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                            <StackPanel>
+                                <TextBlock Classes="section-title" Text="Cash flow sur six mois" />
+                                <TextBlock Classes="caption" Text="{Binding FlowTitle}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Classes="icon-action" Command="{Binding PreviousFlowCommand}" ToolTip.Tip="Mois précédent" AutomationProperties.Name="Cash flow : mois précédent" VerticalAlignment="Center">
+                                <controls:Icon Kind="chevron-left" />
+                            </Button>
+                            <Button Grid.Column="2" Classes="icon-action" Command="{Binding NextFlowCommand}" ToolTip.Tip="Mois suivant" AutomationProperties.Name="Cash flow : mois suivant" VerticalAlignment="Center">
+                                <controls:Icon Kind="chevron-right" />
+                            </Button>
+                        </Grid>
+                        <charts:BarChart Labels="{Binding MonthLabels}" Series="{Binding FlowSeries}" Overlays="{Binding FlowOverlays}" ShowValues="True" Height="260" />
+                        <TextBlock Classes="caption" IsVisible="{Binding HasPredictedFlow}" TextWrapping="Wrap"
+                                   Text="Barres estompées, mois « (prévu) » : opérations prévues et opérations récurrentes du mois ; vos habitudes ne sont pas estimées." />
                     </StackPanel>
                 </Border>
             </Grid>
 
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
-                <!-- Budgets : choix mensuels / hebdomadaires. -->
-                <Border Classes="card">
-                    <StackPanel Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <StackPanel>
-                                <TextBlock Classes="section-title" Text="Budgets" />
-                                <TextBlock Classes="caption" Text="{Binding BudgetPeriodText}" />
+            <!-- Épargne : comptes d'épargne, douze mois passés et projection sur un ou cinq ans (demande de l'utilisateur du 2026-12-04). -->
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel>
+                            <TextBlock Classes="section-title" Text="Épargne" />
+                            <TextBlock Classes="caption" TextWrapping="Wrap"
+                                       Text="Épargne en fin de mois. Barres estompées : projection avec vos opérations prévues et récurrentes (virements automatiques…). Tous les comptes d'épargne." />
+                        </StackPanel>
+                        <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Top" IsVisible="{Binding HasSavings}">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Classes="segment" Classes.selected="{Binding IsOneYear}" Command="{Binding ShowOneYearCommand}" Content="1 an" />
+                                <Button Classes="segment" Classes.selected="{Binding IsFiveYears}" Command="{Binding ShowFiveYearsCommand}" Content="5 ans" />
                             </StackPanel>
-                            <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Classes="segment" Classes.selected="{Binding IsMonthlyBudgets}" Command="{Binding ShowMonthlyBudgetsCommand}" Content="Mois" />
-                                    <Button Classes="segment" Classes.selected="{Binding IsWeeklyBudgets}" Command="{Binding ShowWeeklyBudgetsCommand}" Content="Semaine" />
-                                </StackPanel>
-                            </Border>
-                        </Grid>
-                        <TextBlock Classes="secondary" IsVisible="{Binding !HasBudgets}" Text="{Binding NoBudgetText}" TextWrapping="Wrap" />
-                        <ItemsControl ItemsSource="{Binding BudgetRows}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:BudgetRowViewModel">
-                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,6">
-                                        <controls:AccountAvatar ColorKey="{Binding AvatarColorKey}" IconKind="{Binding AvatarIcon}" Width="34" Height="34" VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="1" Spacing="5">
-                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                                <TextBlock Grid.Column="1" Classes="caption" VerticalAlignment="Center">
-                                                    <Run Text="{Binding SpentText}" />
-                                                    <Run Text=" / " />
-                                                    <Run Text="{Binding BudgetText}" />
-                                                </TextBlock>
-                                                <Border Grid.Column="2" Classes="pill" Classes.ok="{Binding IsOk}" Classes.warn="{Binding IsWarn}" Classes.over="{Binding IsOver}">
-                                                    <TextBlock Text="{Binding PercentText}" />
-                                                </Border>
-                                            </Grid>
-                                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}" Height="7"
-                                                         Classes.ok="{Binding IsOk}" Classes.warn="{Binding IsWarn}" Classes.over="{Binding IsOver}" />
-                                            <TextBlock Classes="caption" Text="{Binding HomeCaption}" />
-                                            <TextBlock Classes="caption" IsVisible="{Binding HasCarry}" Text="{Binding CarryText}" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Border>
+                        </Border>
+                    </Grid>
+                    <TextBlock Classes="secondary" IsVisible="{Binding !HasSavings}" TextWrapping="Wrap"
+                               Text="Aucun compte d'épargne : sur la page Comptes, modifiez un type de compte (Livret A, PEL…) et cochez « Type de compte d'épargne »." />
+                    <Grid ColumnDefinitions="260,*" ColumnSpacing="20" IsVisible="{Binding HasSavings}">
+                        <StackPanel Spacing="14">
+                            <StackPanel Spacing="2">
+                                <TextBlock Classes="caption" Text="Épargne aujourd'hui" />
+                                <TextBlock Classes="kpi" Text="{Binding SavingsNowText}" />
+                            </StackPanel>
+                            <StackPanel Spacing="2">
+                                <TextBlock Classes="caption" Text="{Binding SavingsProjectedLabel}" />
+                                <TextBlock Classes="kpi" Text="{Binding SavingsProjectedText}" />
+                                <TextBlock Classes="caption" Text="{Binding SavingsPerMonthText}" />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding SavingsAccounts}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:SavingsAccountItem">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,3">
+                                            <controls:AccountAvatar ColorKey="{Binding ColorKey}" IconKind="{Binding IconKind}" Width="28" Height="28" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="2" Text="{Binding BalanceText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <charts:BarChart Grid.Column="1" Labels="{Binding SavingsLabels}" Series="{Binding SavingsSeries}" HighlightIndex="{Binding SavingsHighlight}" Height="280" />
+                    </Grid>
+                </StackPanel>
+            </Border>
 
-                <Border Grid.Column="1" Classes="card">
+            <!-- Prochaines opérations (mode Réel seulement) et opérations récentes. -->
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                <Border Grid.Column="0" Classes="card" IsVisible="{Binding ShowUpcoming}">
                     <StackPanel Spacing="8">
                         <TextBlock Classes="section-title" Text="Prochaines opérations (30 jours)" />
                         <TextBlock Classes="secondary" IsVisible="{Binding !HasUpcoming}" Text="Aucune opération prévue dans les 30 prochains jours." TextWrapping="Wrap" />
@@ -226,33 +250,32 @@
                         </ItemsControl>
                     </StackPanel>
                 </Border>
+                <Border Grid.Column="{Binding RecentColumnStart}" Grid.ColumnSpan="{Binding RecentColumnSpan}" Classes="card">
+                    <StackPanel Spacing="8">
+                        <TextBlock Classes="section-title" Text="Opérations récentes" />
+                        <TextBlock Classes="secondary" IsVisible="{Binding !HasRecent}" Text="Aucune opération pour l'instant." />
+                        <ItemsControl ItemsSource="{Binding RecentRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:OperationRowViewModel">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="0,5">
+                                        <controls:AccountAvatar ColorKey="{Binding AvatarColorKey}" IconKind="{Binding AvatarIcon}" Width="34" Height="34" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Description}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="caption" TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding DateText}" />
+                                                <Run Text=" · " />
+                                                <Run Text="{Binding Detail}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="{Binding AmountText}" FontWeight="Bold" VerticalAlignment="Center"
+                                                   Classes.income="{Binding IsIncome}" Classes.negative="{Binding IsExpense}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
             </Grid>
-
-            <Border Classes="card">
-                <StackPanel Spacing="8">
-                    <TextBlock Classes="section-title" Text="Opérations récentes" />
-                    <TextBlock Classes="secondary" IsVisible="{Binding !HasRecent}" Text="Aucune opération pour l'instant." />
-                    <ItemsControl ItemsSource="{Binding RecentRows}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:OperationRowViewModel">
-                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="0,5">
-                                    <controls:AccountAvatar ColorKey="{Binding AvatarColorKey}" IconKind="{Binding AvatarIcon}" Width="34" Height="34" VerticalAlignment="Center" />
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Description}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Classes="caption" TextTrimming="CharacterEllipsis">
-                                            <Run Text="{Binding DateText}" />
-                                            <Run Text=" · " />
-                                            <Run Text="{Binding Detail}" />
-                                        </TextBlock>
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="2" Text="{Binding AmountText}" FontWeight="Bold" VerticalAlignment="Center"
-                                               Classes.income="{Binding IsIncome}" Classes.negative="{Binding IsExpense}" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
         </StackPanel>
     </StackPanel>
 </UserControl>

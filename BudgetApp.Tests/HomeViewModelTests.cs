@@ -12,7 +12,7 @@ public class HomeViewModelTests
 {
     private static HomeViewModel Home(OperationsDatabase db, DialogLog log, Func<DateOnly, IReadOnlyList<UpcomingItem>>? series = null)
     {
-        var home = new HomeViewModel(db.Accounts, db.Operations, db.Categories, new BudgetRepository(db.Database), new FixedClock(Today),
+        var home = new HomeViewModel(db.Accounts, db.Operations, db.Categories, new FixedClock(Today),
             log.OpenForm, log.ShowMessage, log.Confirm, series);
         home.Refresh();
         return home;
@@ -114,24 +114,6 @@ public class HomeViewModelTests
     }
 
     [Fact]
-    public void Les_budgets_mensuels_du_mois_sont_affiches_seulement_s_ils_existent()
-    {
-        using var db = new OperationsDatabase();
-        var a = db.NewAccount("Courant", 100000);
-        var courses = db.NewCategory("Courses");
-        db.NewCategory("Loisirs");
-        new BudgetRepository(db.Database).SetBudget(courses.Id, BudgetPeriodKind.Monthly, Money.FromCents(30000), Today);
-        db.SaveExpense(a.Id, 25000, courses.Id, Today);
-
-        var home = Home(db, new DialogLog());
-
-        var row = Assert.Single(home.BudgetRows);
-        Assert.Equal("Courses", row.Name);
-        Assert.Contains("50,00", N(row.RemainingText));
-        Assert.False(row.CanEdit);
-    }
-
-    [Fact]
     public void Les_recentes_sont_limitees_a_cinq_et_les_prochaines_a_trente_jours()
     {
         using var db = new OperationsDatabase();
@@ -195,7 +177,7 @@ public class HomeViewModelTests
         using (var connection = db.Database.OpenConnection())
         {
             using var command = connection.CreateCommand();
-            command.CommandText = "DROP TABLE budget_versions;";
+            command.CommandText = "DROP TABLE operation_splits;"; // table lue par le tableau de bord (il ne lit plus les budgets)
             command.ExecuteNonQuery();
         }
 

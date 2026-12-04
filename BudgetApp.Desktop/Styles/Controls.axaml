@@ -370,4 +370,19 @@
     <Style Selector="TextBlock.negative">
         <Setter Property="Foreground" Value="{DynamicResource ExpenseBrush}" />
     </Style>
+    <!-- Aperçu cliquable d'un graphique : un clic l'ouvre en grand avec ses propres réglages. -->
+    <Style Selector="Button.chart-open">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.chart-open:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.chart-open:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
 </Styles>

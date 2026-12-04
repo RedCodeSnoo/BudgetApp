@@ -344,8 +344,12 @@ public sealed class BankFeaturesViewModelTests : IDisposable
         var page = new StatisticsViewModel(_db.Operations, _db.Accounts, _db.Categories, new BudgetRepository(_db.Database), new FixedClock(Today));
 
         Assert.True(page.HasFlow);
-        Assert.Equal([("Salaire", "2 000,00 €", "100,0 %")], page.FlowSources.Select(s => (s.Label, Plain(s.ValueText), Plain(s.Detail!))));
-        Assert.Equal([("Courses", "green"), ("Non dépensé", "teal")], page.FlowUses.Select(s => (s.Label, s.ColorKey)));
-        Assert.Equal("2 000,00 €", Plain(page.FlowTotalText));
+        // Quatre colonnes : sources, budget, catégories, opérations.
+        Assert.Equal(
+            [(0, "Salaire", "2 000,00 €"), (1, "Budget", "2 000,00 €"), (2, "Courses", "500,00 €"), (3, "Dépense", "500,00 €"), (2, "Non dépensé", "1 500,00 €")],
+            page.FlowNodes.Select(n => (n.Column, n.Label, Plain(n.ValueText))));
+        Assert.Equal("100,0 % du total", Plain(page.FlowNodes[0].Detail!));
+        Assert.Equal(["green", "green"], page.FlowNodes.Where(n => n.Label is "Courses" or "Dépense").Select(n => n.ColorKey));
+        Assert.Equal(4, page.FlowLinks.Count);
     }
 }

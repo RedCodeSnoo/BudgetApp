@@ -8,6 +8,20 @@ namespace BudgetApp.Core.Reports;
 public sealed record CashFlowSummary(Money Income, Money Expense, Money Net);
 
 /// <summary>
+/// Mouvements d'un compte sur une période (demande de l'utilisateur du 2026-12-04, pour un compte d'épargne qui ne reçoit que des virements) :
+/// revenus et virements reçus d'un autre compte (entrées), dépenses et virements envoyés (sorties). Sans compte précis, les virements entre comptes
+/// ne comptent pas (ils ne font ni entrer ni sortir d'argent) : les entrées sont alors les revenus, les sorties les dépenses.
+/// </summary>
+public sealed record AccountFlowSummary(Money Income, Money TransfersIn, Money Expense, Money TransfersOut)
+{
+    public Money In => Income + TransfersIn;
+
+    public Money Out => Expense + TransfersOut;
+
+    public Money Net => In - Out;
+}
+
+/// <summary>
 /// Cash flow réel d'une période (§13.6, §14) : revenus et dépenses <b>effectifs</b> dont la date est dans la période (et au plus tard aujourd'hui).
 /// Les virements internes ne sont ni des revenus ni des dépenses (§8.3) et les ajustements sont neutres (point 23(d)) : ils sont exclus.
 /// Avec un compte, seules les opérations de ce compte comptent. Une dépense découpée en sous-opérations compte pour son montant total.
@@ -34,6 +48,37 @@ public static class CashFlow
         }
 
         return new CashFlowSummary(ToMoney(income), ToMoney(expense), ToMoney(income - expense));
+    }
+
+    /// <summary>Entrées et sorties d'un compte (ou de tous les comptes) sur une période, opérations au plus tard le <paramref name="today"/>.</summary>
+    public static AccountFlowSummary AccountFlows(IEnumerable<Operation> operations, DatePeriod period, DateOnly today, long? accountId = null)
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+        Int128 income = 0, expense = 0, received = 0, sent = 0;
+        foreach (var operation in operations)
+        {
+            if (operation.Date > today || !period.Contains(operation.Date))
+                continue;
+            if (operation.Type == OperationType.Transfer)
+            {
+                if (accountId is not { } id || operation.AccountId == operation.DestinationAccountId)
+                    continue;
+                if (operation.DestinationAccountId == id)
+                    received += operation.Amount.Cents;
+                else if (operation.AccountId == id)
+                    sent += operation.Amount.Cents;
+                continue;
+            }
+
+            if (accountId is { } account && operation.AccountId != account)
+                continue;
+            if (operation.Type == OperationType.Income)
+                income += operation.Amount.Cents;
+            else if (operation.Type == OperationType.Expense)
+                expense += operation.Amount.Cents;
+        }
+
+        return new AccountFlowSummary(ToMoney(income), ToMoney(received), ToMoney(expense), ToMoney(sent));
     }
 
     internal static Money ToMoney(Int128 value)

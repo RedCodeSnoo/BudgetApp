@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BudgetApp.Desktop.ViewModels"
+             xmlns:controls="using:BudgetApp.Desktop.Controls"
+             xmlns:charts="using:BudgetApp.Desktop.Controls.Charts"
+             x:Class="BudgetApp.Desktop.Views.ForecastExplorerView"
+             x:DataType="vm:ForecastExplorerViewModel"
+             MaxWidth="1800" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+    <!-- Un graphique des Prévisions en grand : durée, décalage mois par mois, compte. Échap, la croix ou un clic à côté le ferment. -->
+    <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="26,22" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+            BoxShadow="0 20 60 0 #66000000">
+        <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="14">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="Bold" />
+                    <TextBlock Classes="secondary" Text="{Binding PeriodText}" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="icon-action" Command="{Binding CloseCommand}" ToolTip.Tip="Fermer" AutomationProperties.Name="Fermer" VerticalAlignment="Top">
+                    <controls:Icon Kind="window-close" />
+                </Button>
+            </Grid>
+
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,Auto,*,260" ColumnSpacing="8">
+                <Border Classes="segmented" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Classes="segment" Classes.selected="{Binding Is6}" Command="{Binding Show6Command}" Content="6 mois" />
+                        <Button Classes="segment" Classes.selected="{Binding Is12}" Command="{Binding Show12Command}" Content="1 an" />
+                        <Button Classes="segment" Classes.selected="{Binding Is24}" Command="{Binding Show24Command}" Content="2 ans" />
+                        <Button Classes="segment" Classes.selected="{Binding Is60}" Command="{Binding Show60Command}" Content="5 ans" />
+                    </StackPanel>
+                </Border>
+                <Button Grid.Column="1" Classes="icon-action" Command="{Binding PreviousCommand}" ToolTip.Tip="Un mois plus tôt" AutomationProperties.Name="Un mois plus tôt" Margin="12,0,0,0">
+                    <controls:Icon Kind="chevron-left" />
+                </Button>
+                <Button Grid.Column="2" Classes="icon-action" Command="{Binding NextCommand}" ToolTip.Tip="Un mois plus tard" AutomationProperties.Name="Un mois plus tard">
+                    <controls:Icon Kind="chevron-right" />
+                </Button>
+                <Button Grid.Column="3" Content="Aujourd'hui" Command="{Binding TodayCommand}" />
+                <ComboBox Grid.Column="5" ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccount}" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Compte du graphique">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:FilterChoiceViewModel">
+                            <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </Grid>
+
+            <TextBlock Grid.Row="2" Classes="secondary" FontSize="{DynamicResource FontSizeCaption}" Text="{Binding Note}" TextWrapping="Wrap" />
+
+            <Panel Grid.Row="3">
+                <charts:BarChart IsVisible="{Binding IsBalance}" Labels="{Binding Labels}" Series="{Binding Series}" Overlays="{Binding Overlays}"
+                                 HighlightIndex="{Binding Highlight}" ShowValues="{Binding ShowValues}" />
+                <charts:BarChart IsVisible="{Binding IsCashFlow}" Labels="{Binding Labels}" Series="{Binding Series}" Overlays="{Binding Overlays}"
+                                 HighlightIndex="{Binding Highlight}" ShowValues="{Binding ShowValues}" />
+            </Panel>
+        </Grid>
+    </Border>
+</UserControl>

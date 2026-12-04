@@ -20,6 +20,7 @@ public sealed record ChartSlice(string Label, double Value, string ColorKey, str
 /// <summary>
 /// Une série d'un graphique en barres ou en courbes : une valeur par libellé (<c>null</c> : pas de point). Les valeurs ne servent qu'au dessin ;
 /// les textes de l'infobulle viennent de <see cref="ValueTexts"/>. <see cref="Dashed"/> : série prévisionnelle (trait pointillé, barres estompées).
+/// <see cref="DashedPoints"/> : seulement certains points sont prévisionnels (mois futurs d'un graphique en barres, 2026-12-04).
 /// </summary>
 public sealed record ChartSeries(
     string Name,
@@ -27,7 +28,12 @@ public sealed record ChartSeries(
     IReadOnlyList<double?> Values,
     IReadOnlyList<string> ValueTexts,
     bool Dashed = false,
-    bool Area = false);
+    bool Area = false,
+    IReadOnlyList<bool>? DashedPoints = null)
+{
+    /// <summary>Vrai si le point <paramref name="index"/> est une prévision.</summary>
+    public bool IsDashedAt(int index) => Dashed || (DashedPoints is { } points && index < points.Count && points[index]);
+}
 
 /// <summary>
 /// Base des graphiques de BudgetApp, dessinés par l'application (aucune bibliothèque) : pinceaux du thème, texte, axes, légende et infobulle
@@ -160,6 +166,15 @@ public abstract class ChartBase : Control
         var magnitude = Math.Pow(10, Math.Floor(Math.Log10(raw)));
         var step = new[] { 1, 2, 2.5, 5, 10 }.Select(f => f * magnitude).First(s => s >= raw);
         return (Math.Floor(min / step) * step, Math.Ceiling(max / step) * step, step);
+    }
+
+    /// <summary>Montant court écrit sur une barre : « 850 € », « 2,5 k€ ».</summary>
+    protected static string CompactText(double euros)
+    {
+        var culture = CultureInfo.GetCultureInfo("fr-FR");
+        return Math.Abs(euros) >= 1000
+            ? (euros / 1000).ToString("0.#", culture) + " k€"
+            : euros.ToString("N0", culture) + " €";
     }
 
     /// <summary>Texte d'une graduation de l'axe des montants (euros entiers, « 1,2 k€ » au-delà de 10 000).</summary>

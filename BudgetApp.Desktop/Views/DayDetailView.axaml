@@ -4,7 +4,7 @@
              xmlns:controls="using:BudgetApp.Desktop.Controls"
              x:Class="BudgetApp.Desktop.Views.DayDetailView"
              x:DataType="vm:DayDetailViewModel"
-             Width="620">
+             Width="620" HorizontalAlignment="Center" VerticalAlignment="Center">
     <UserControl.Styles>
         <Style Selector="TextBlock.income">
             <Setter Property="Foreground" Value="{DynamicResource IncomeBrush}" />

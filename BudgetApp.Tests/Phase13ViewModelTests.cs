@@ -183,19 +183,17 @@ public sealed class Phase13ViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Le_tableau_de_bord_compte_les_sous_operations_dans_les_budgets()
+    public void Le_tableau_de_bord_compte_les_sous_operations_dans_les_depenses_par_categorie()
     {
         var account = _db.NewAccount("Courant");
         var courses = _db.NewCategory("Courses");
         var legumes = _db.NewCategory("Légumes");
         DetailedExpense(account.Id, courses.Id, P("Légumes", legumes.Id, 1000));
-        var budgets = new BudgetRepository(_db.Database);
-        budgets.SetBudget(legumes.Id, BudgetPeriodKind.Monthly, Money.FromCents(5000), Today);
 
-        var home = new HomeViewModel(_db.Accounts, _db.Operations, _db.Categories, budgets, new FixedClock(Today), _log.OpenForm, _log.ShowMessage, _log.Confirm);
+        var home = new HomeViewModel(_db.Accounts, _db.Operations, _db.Categories, new FixedClock(Today), _log.OpenForm, _log.ShowMessage, _log.Confirm);
         home.Refresh();
 
-        Assert.Equal("10,00 €", Plain(home.BudgetRows.Single().SpentText));
+        Assert.Equal("10,00 €", Plain(home.TopCategories.Single(c => c.Name == "Légumes").AmountText));
     }
 
     [Fact]

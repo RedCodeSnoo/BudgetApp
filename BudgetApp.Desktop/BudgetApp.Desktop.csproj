@@ -6,7 +6,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>BudgetApp</AssemblyName>
     <!-- Version de l'application : à augmenter avant chaque publication (scripts/release.ps1 la lit pour nommer la version GitHub). -->
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Product>BudgetApp</Product>
     <AssemblyTitle>BudgetApp</AssemblyTitle>
     <ApplicationIcon>Assets/budgetapp.ico</ApplicationIcon>

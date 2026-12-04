@@ -353,68 +353,85 @@ public class BankFeaturesTests
         Assert.Equal([(1L, 2L, 10000L, 1667L)], estimates.Select(e => (e.Source, e.Destination, e.Average.Cents, e.Remaining.Cents)));
     }
 
-    // ----- Flux de l'argent -----
+    // ----- Flux de l'argent (refonte du 2026-12-04 : sources → budget → catégories → opérations) -----
 
     [Fact]
-    public void Le_flux_equilibre_revenus_depenses_epargne_et_reste()
+    public void Le_flux_de_tous_les_comptes_ignore_les_virements_et_detaille_chaque_categorie_par_operation()
     {
         var month = CalendarPeriods.MonthContaining(Today);
         var ops = new[]
         {
-            Op(1, OperationType.Income, 200000, D(2026, 11, 1), category: 11),
+            Op(1, OperationType.Income, 200000, D(2026, 11, 1), category: 11, description: "Salaire"),
             Op(2, OperationType.Income, 10000, D(2026, 11, 2)),
-            Op(3, OperationType.Expense, 60000, D(2026, 11, 3), category: 20),
-            Op(4, OperationType.Expense, 30000, D(2026, 11, 4), category: 21),
-            Op(5, OperationType.Transfer, 50000, D(2026, 11, 5), account: 1, destination: 9),
-            Op(6, OperationType.Transfer, 10000, D(2026, 11, 6), account: 9, destination: 1),
-            Op(7, OperationType.Transfer, 7000, D(2026, 11, 6), account: 1, destination: 2),
-            Op(8, OperationType.Expense, 99999, D(2026, 11, 28), category: 20),
-            Op(9, OperationType.Adjustment, -5000, D(2026, 11, 7)),
+            Op(3, OperationType.Expense, 50000, D(2026, 11, 3), category: 20, description: "Loyer"),
+            Op(4, OperationType.Expense, 3000, D(2026, 11, 4), category: 20, description: "Eau"),
+            Op(5, OperationType.Expense, 4000, D(2026, 11, 5), category: 20, description: "électricité"),
+            Op(6, OperationType.Expense, 3000, D(2026, 11, 20), category: 20, description: " Électricité "),
+            Op(7, OperationType.Expense, 30000, D(2026, 11, 4), category: 21, description: "Courses"),
+            Op(8, OperationType.Transfer, 50000, D(2026, 11, 5), account: 1, destination: 9),
+            Op(9, OperationType.Expense, 99999, D(2026, 11, 28), category: 20), // prévue : ne compte pas
+            Op(10, OperationType.Adjustment, -5000, D(2026, 11, 7)),
         };
 
-        var flow = MoneyFlow.Build(ops, null, month, Today, new HashSet<long> { 9 });
+        var flow = MoneyFlowTree.Build(ops, null, month, Today);
 
-        Assert.Equal([(FlowNodeKind.Income, (long?)11, 200000L), (FlowNodeKind.Income, null, 10000L)], flow.Sources.Select(n => (n.Kind, n.CategoryId, n.Amount.Cents)));
+        Assert.Equal([(FlowSourceKind.Income, (long?)11, 200000L), (FlowSourceKind.Income, null, 10000L)], flow.Sources.Select(n => (n.Kind, n.CategoryId, n.Amount.Cents)));
         Assert.Equal(
-            [(FlowNodeKind.Expense, (long?)20, 60000L), (FlowNodeKind.Expense, 21, 30000L), (FlowNodeKind.Savings, null, 40000L), (FlowNodeKind.Remainder, null, 80000L)],
+            [(FlowUseKind.Expense, (long?)20, 60000L), (FlowUseKind.Expense, 21, 30000L), (FlowUseKind.Remainder, null, 120000L)],
             flow.Uses.Select(n => (n.Kind, n.CategoryId, n.Amount.Cents)));
+        // Logement : les opérations de même libellé (casse et espaces ignorés) sont additionnées, de la plus grosse à la plus petite.
+        Assert.Equal([("Loyer", 50000L, 1), ("électricité", 7000L, 2), ("Eau", 3000L, 1)], flow.Uses[0].Leaves.Select(l => (l.Label, l.Amount.Cents, l.Count)));
+        Assert.Empty(flow.Uses[2].Leaves);
         Assert.Equal(210000, flow.Total.Cents);
     }
 
     [Fact]
-    public void Un_mois_deficitaire_prend_sur_l_epargne_puis_sur_les_soldes()
+    public void Sur_un_compte_les_virements_recus_sont_des_sources_et_les_virements_envoyes_des_destinations()
     {
         var month = CalendarPeriods.MonthContaining(Today);
         var ops = new[]
         {
-            Op(1, OperationType.Income, 100000, D(2026, 11, 1)),
-            Op(2, OperationType.Expense, 180000, D(2026, 11, 3), category: 20),
-            Op(3, OperationType.Transfer, 30000, D(2026, 11, 5), account: 9, destination: 1),
+            Op(1, OperationType.Income, 100000, D(2026, 11, 1), account: 1),
+            Op(2, OperationType.Transfer, 30000, D(2026, 11, 2), account: 2, destination: 1, description: "Retrait livret"),
+            Op(3, OperationType.Transfer, 20000, D(2026, 11, 3), account: 1, destination: 9, description: "Épargne"),
+            Op(4, OperationType.Transfer, 5000, D(2026, 11, 4), account: 1, destination: 9, description: "Épargne"),
+            Op(5, OperationType.Expense, 180000, D(2026, 11, 5), account: 1, category: 20, description: "Voiture"),
+            Op(6, OperationType.Expense, 1000, D(2026, 11, 5), account: 2, category: 20), // autre compte
         };
 
-        var flow = MoneyFlow.Build(ops, null, month, Today, new HashSet<long> { 9 });
+        var flow = MoneyFlowTree.Build(ops, null, month, Today, accountId: 1);
 
-        Assert.Equal([(FlowNodeKind.Income, 100000L), (FlowNodeKind.SavingsWithdrawal, 30000L), (FlowNodeKind.Shortfall, 50000L)], flow.Sources.Select(n => (n.Kind, n.Amount.Cents)));
-        Assert.Equal(180000, flow.Total.Cents);
+        Assert.Equal([(FlowSourceKind.Income, (long?)null, 100000L), (FlowSourceKind.TransferIn, 2, 30000L), (FlowSourceKind.Shortfall, null, 75000L)],
+            flow.Sources.Select(n => (n.Kind, n.AccountId, n.Amount.Cents)));
+        var transfer = flow.Uses.Single(u => u.Kind == FlowUseKind.TransferOut);
+        Assert.Equal((9L, 25000L), (transfer.AccountId!.Value, transfer.Amount.Cents));
+        Assert.Equal([("Épargne", 25000L, 2)], transfer.Leaves.Select(l => (l.Label, l.Amount.Cents, l.Count)));
+        Assert.Equal(205000, flow.Total.Cents);
         Assert.Equal(flow.Sources.Sum(n => n.Amount.Cents), flow.Uses.Sum(n => n.Amount.Cents));
     }
 
     [Fact]
-    public void Le_flux_regroupe_les_petites_depenses_detaille_les_sous_operations_et_ignore_les_virements_sur_un_compte()
+    public void Le_flux_regroupe_les_petites_categories_et_operations_et_detaille_les_sous_operations()
     {
         var month = CalendarPeriods.MonthContaining(Today);
-        var ops = new List<Operation> { Op(1, OperationType.Income, 100000, D(2026, 11, 1)), Op(2, OperationType.Expense, 9000, D(2026, 11, 2), category: 20) };
+        var ops = new List<Operation> { Op(1, OperationType.Income, 100000, D(2026, 11, 1)), Op(2, OperationType.Expense, 10000, D(2026, 11, 2), category: 20, description: "Hyper") };
         for (var i = 0; i < 5; i++)
             ops.Add(Op(10 + i, OperationType.Expense, 1000 * (5 - i), D(2026, 11, 3), category: 30 + i));
-        ops.Add(Op(50, OperationType.Transfer, 20000, D(2026, 11, 4), account: 1, destination: 9));
-        var splits = new Dictionary<long, IReadOnlyList<SplitPart>> { [2] = [new SplitPart("a", 21, Money.FromCents(6000)), new SplitPart("b", 22, Money.FromCents(3000))] };
+        for (var i = 0; i < 4; i++)
+            ops.Add(Op(60 + i, OperationType.Expense, 100 * (i + 1), D(2026, 11, 3), category: 21, description: "Achat " + i));
+        var splits = new Dictionary<long, IReadOnlyList<SplitPart>> { [2] = [new SplitPart("Légumes", 21, Money.FromCents(6000)), new SplitPart("Savon", 22, Money.FromCents(3000))] };
 
-        var flow = MoneyFlow.Build(ops, splits, month, Today, new HashSet<long> { 9 }, accountId: 1, maxExpenseNodes: 3);
+        var flow = MoneyFlowTree.Build(ops, splits, month, Today, maxBranches: 4, maxLeaves: 3);
 
-        Assert.Equal([(FlowNodeKind.Expense, (long?)21, 6000L, 0), (FlowNodeKind.Expense, 30, 5000L, 0), (FlowNodeKind.Expense, 31, 4000L, 0),
-                (FlowNodeKind.OtherExpenses, null, 9000L, 4), (FlowNodeKind.Remainder, null, 76000L, 0)],
+        Assert.Equal([(FlowUseKind.Expense, (long?)21, 7000L, 0), (FlowUseKind.Expense, 30, 5000L, 0), (FlowUseKind.Expense, 31, 4000L, 0),
+                (FlowUseKind.OtherExpenses, null, 10000L, 5), (FlowUseKind.Remainder, null, 74000L, 0)],
             flow.Uses.Select(n => (n.Kind, n.CategoryId, n.Amount.Cents, n.GroupedCount)));
-        Assert.True(MoneyFlow.Build([], null, month, Today, new HashSet<long>()).IsEmpty);
+        // Sous-opération sous son propre nom ; au-delà de trois lignes, les plus petites forment « Autres ».
+        Assert.Equal([("Légumes", 6000L, 1, false), ("Achat 3", 400L, 1, false), (null, 600L, 3, true)],
+            flow.Uses[0].Leaves.Select(l => (l.Label, l.Amount.Cents, l.Count, l.IsRest)));
+        // « Autres » liste les catégories regroupées.
+        Assert.Equal([((long?)22, 3000L, false), (32, 3000L, false), (null, 4000L, true)], flow.Uses[3].Leaves.Select(l => (l.CategoryId, l.Amount.Cents, l.IsRest)));
+        Assert.True(MoneyFlowTree.Build([], null, month, Today).IsEmpty);
         Assert.Equal(333, MoneyFlow.ShareTenths(Money.FromCents(1), Money.FromCents(3)));
         Assert.Null(MoneyFlow.ShareTenths(Money.FromCents(1), Money.Zero));
     }

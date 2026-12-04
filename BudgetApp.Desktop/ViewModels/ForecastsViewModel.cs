@@ -161,6 +161,29 @@ public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial IReadOnlyList<ChartSeries> BalanceSeries { get; set; } = [];
 
+    /// <summary>Courbe de tendance par-dessus les barres du solde.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSeries> BalanceOverlays { get; set; } = [];
+
+    /// <summary>Le mois en cours, mis en valeur dans le graphique du solde.</summary>
+    [ObservableProperty]
+    public partial int BalanceHighlight { get; set; } = -1;
+
+    /// <summary>Ouvre un graphique en grand par-dessus l'application (demande de l'utilisateur du 2026-12-04) ; donné par la composition.</summary>
+    public Action<ViewModelBase>? ShowOverlay { get; set; }
+
+    public Action? CloseOverlay { get; set; }
+
+    /// <summary>Ouvre l'évolution du solde (« balance ») ou le cash flow (« cashflow ») en grand, sur la durée et le compte de la page.</summary>
+    [RelayCommand]
+    private void OpenChart(string? name)
+    {
+        if (ShowOverlay is null || _input is null)
+            return;
+        var months = SelectedHorizon?.Months ?? 12;
+        ShowOverlay(new ForecastExplorerViewModel(_input, name != "cashflow", SelectedAccount?.Id, months, Today, () => CloseOverlay?.Invoke()));
+    }
+
     /// <summary>Revenus et dépenses prévus par mois (connus + estimés).</summary>
     [ObservableProperty]
     public partial IReadOnlyList<string> FlowLabels { get; set; } = [];
@@ -381,72 +404,27 @@ public partial class ForecastsViewModel : ViewModelBase, IRefreshablePage
         HasChecks = Checks.Count > 0;
     }
 
+    /// <summary>
+    /// Graphiques de la page (refaits le 2026-12-04) : le solde en fin de mois en barres — six mois réels puis les mois prévus, le mois en cours
+    /// mis en valeur, une courbe de tendance — et le cash flow prévu au style du tableau de bord (entrées et sorties côte à côte, montants écrits).
+    /// </summary>
     private void BuildCharts(ForecastResult result, DateOnly today)
     {
-        var input = _input!;
-        var currentMonth = CalendarPeriods.MonthContaining(today);
-        var pastMonths = new List<DatePeriod>();
-        var month = currentMonth;
-        for (var i = 0; i < 6; i++)
-        {
-            month = CalendarPeriods.MonthContaining(month.Start.AddDays(-1));
-            pastMonths.Insert(0, month);
-        }
+        var current = CalendarPeriods.MonthContaining(today);
+        var first = CalendarPeriods.MonthContaining(current.Start.AddMonths(-6));
+        var last = result.Months.Count > 0 ? result.Months[^1].Month : current;
+        var months = ForecastChartData.Months(_input!, today, SelectedAccount?.Id, first, last);
+        var balance = ForecastChartData.Balance(months);
+        BalanceLabels = balance.Labels;
+        BalanceSeries = balance.Series;
+        BalanceOverlays = balance.Overlays;
+        BalanceHighlight = balance.Highlight;
 
-        var scope = SelectedAccount?.Id;
-        var past = Statistics.BalanceEvolution(input.Accounts, input.Operations, pastMonths, today, scope);
-        var future = result.Months.ToList();
-        var labels = pastMonths.Select(m => FrenchDate.ShortMonth(m.Start)).ToList();
-        labels.Add("auj.");
-        labels.AddRange(future.Select(m => FrenchDate.ShortMonth(m.Month.Start)));
-
-        // Six fins de mois réelles, puis « aujourd'hui » (commun aux deux courbes : la prévision part du solde réel actuel), puis les fins de mois prévues.
-        var real = new List<double?>();
-        var realTexts = new List<string>();
-        var forecast = new List<double?>();
-        var forecastTexts = new List<string>();
-        foreach (var p in pastMonths)
-        {
-            var point = past.FirstOrDefault(x => x.Month == p);
-            real.Add(point is null ? null : point.Balance.Cents / 100.0);
-            realTexts.Add(point is null ? "—" : MoneyFormatter.Format(point.Balance));
-            forecast.Add(null);
-            forecastTexts.Add("—");
-        }
-
-        real.Add(result.RealBalance.Cents / 100.0);
-        realTexts.Add(MoneyFormatter.Format(result.RealBalance) + " (aujourd'hui)");
-        forecast.Add(result.RealBalance.Cents / 100.0);
-        forecastTexts.Add(MoneyFormatter.Format(result.RealBalance) + " (aujourd'hui)");
-
-        foreach (var m in future)
-        {
-            real.Add(null);
-            realTexts.Add("—");
-            forecast.Add(m.EndBalance.Cents / 100.0);
-            forecastTexts.Add(MoneyFormatter.Format(m.EndBalance) + " fin de mois");
-        }
-
-        BalanceLabels = labels;
-        BalanceSeries =
-        [
-            new ChartSeries("Solde réel", "AccentBrush", real, realTexts, Area: true),
-            new ChartSeries("Solde prévu", "Accent2Brush", forecast, forecastTexts, Dashed: true),
-        ];
-
-        FlowLabels = future.Select(m => FrenchDate.ShortMonth(m.Month.Start)).ToList();
-        // Cash flow prévu : revenus au-dessus de zéro, dépenses en dessous, virements nets du compte, courbe de la variation du solde.
-        var showTransfers = future.Any(m => m.TransfersIn.Sign != 0 || m.TransfersOut.Sign != 0);
-        var cashFlow = CashFlowChartData.From(future.Select(m => new CashFlowMonth(
-            FrenchDate.ShortMonth(m.Month.Start), m.KnownIncome + m.EstimatedIncome, m.KnownExpense + m.EstimatedExpense,
-            showTransfers ? m.TransfersIn - m.TransfersOut : null, m.BalanceChange)).ToList(), forecast: true);
-        FlowSeries =
-        [
-            cashFlow.Series[0] with { ValueTexts = future.Select(m => $"+{MoneyFormatter.Format(m.KnownIncome + m.EstimatedIncome)} (dont estimé {MoneyFormatter.Format(m.EstimatedIncome)})").ToList() },
-            cashFlow.Series[1] with { ValueTexts = future.Select(m => $"\u2212{MoneyFormatter.Format(m.KnownExpense + m.EstimatedExpense)} (dont estimé {MoneyFormatter.Format(m.EstimatedExpense)})").ToList() },
-            .. cashFlow.Series.Skip(2),
-        ];
-        FlowOverlays = cashFlow.Overlays;
+        var future = months.Where(m => m.Predicted).ToList();
+        var flow = ForecastChartData.Flow(future, SelectedAccount?.Id is not null);
+        FlowLabels = future.Select(m => m.Label).ToList();
+        FlowSeries = flow.Series;
+        FlowOverlays = flow.Overlays;
     }
 
     private RecurringItem ToRecurring(RecurringForecast r)

@@ -7,12 +7,14 @@ using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Budgets;
 using BudgetApp.Core.Categories;
 using BudgetApp.Core.Envelopes;
+using BudgetApp.Core.Forecasts;
 using BudgetApp.Core.Monetary;
 using BudgetApp.Core.Operations;
 using BudgetApp.Core.Periods;
+using BudgetApp.Core.Recurrences;
 using BudgetApp.Core.Reports;
+using BudgetApp.Core.Savings;
 using BudgetApp.Infrastructure.Accounts;
-using BudgetApp.Infrastructure.Budgets;
 using BudgetApp.Infrastructure.Categories;
 using BudgetApp.Infrastructure.Operations;
 using BudgetApp.Desktop.Controls.Charts;
@@ -26,9 +28,11 @@ namespace BudgetApp.Desktop.ViewModels;
 public sealed record AccountAlertItem(string Name, string BalanceText, string AlertText);
 
 /// <summary>
-/// Tableau de bord (§14) : patrimoine total (ou solde réel du compte choisi), revenus, dépenses et différence du mois choisi, comptes en alerte,
-/// budgets mensuels du mois, opérations récentes et prochaines opérations prévues, raccourci « Nouvelle opération ». Le solde affiché est
-/// toujours le <b>solde réel</b> ; le reste des budgets est une notion distincte, affichée à part. Les calculs viennent de <c>Core</c>.
+/// Tableau de bord (§14 ; refonte demandée par l'utilisateur le 2026-12-04) : patrimoine (ou solde du compte choisi), revenus, dépenses et différence
+/// du mois choisi, comptes en alerte, dépenses par catégorie, cash flow sur six mois navigable, épargne avec sa projection, prochaines opérations et
+/// opérations récentes. Deux modes : <b>Réel</b> (ce qui est fait, soldes réels d'aujourd'hui) et <b>Prévision</b> (tout le mois choisi, avec les
+/// opérations prévues et les opérations récurrentes : patrimoine prévu en fin de mois). Le solde réel et le solde prévu ne sont jamais mélangés :
+/// le mode est toujours écrit. Les calculs viennent de <c>Core</c> (<see cref="KnownFuture"/> pour l'avenir connu).
 /// </summary>
 public partial class HomeViewModel : ViewModelBase, IRefreshablePage
 {
@@ -38,7 +42,6 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
     private readonly AccountRepository _accounts;
     private readonly OperationRepository _operations;
     private readonly CategoryRepository _categories;
-    private readonly BudgetRepository _budgets;
     private readonly TimeProvider _clock;
     private readonly Func<OperationFormViewModel, Task<bool>> _openOperationForm;
     private readonly Func<string, string, Task> _showMessage;
@@ -49,16 +52,20 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
     private IReadOnlyList<Category> _categoryList = [];
     private IReadOnlyList<Operation> _operationList = [];
     private IReadOnlyDictionary<long, IReadOnlyList<SplitPart>> _splits = new Dictionary<long, IReadOnlyList<SplitPart>>();
-    private IReadOnlyList<Budget> _budgetList = [];
+    private IReadOnlyList<Series> _seriesList = [];
+    private IReadOnlySet<long> _savingsIds = new HashSet<long>();
     private DatePeriod _month;
+    private DatePeriod _flowEnd;
     private bool _ready;
+
+    /// <summary>Nombre de mois du graphique de cash flow.</summary>
+    public const int FlowMonths = 6;
 
     /// <param name="upcomingSeries">Prochaines occurrences des opérations récurrentes (phase 11), ou <c>null</c>.</param>
     public HomeViewModel(
         AccountRepository accounts,
         OperationRepository operations,
         CategoryRepository categories,
-        BudgetRepository budgets,
         TimeProvider clock,
         Func<OperationFormViewModel, Task<bool>> openOperationForm,
         Func<string, string, Task> showMessage,
@@ -68,13 +75,13 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
         _accounts = accounts;
         _operations = operations;
         _categories = categories;
-        _budgets = budgets;
         _clock = clock;
         _openOperationForm = openOperationForm;
         _showMessage = showMessage;
         _confirm = confirm;
         _upcomingSeries = upcomingSeries;
         _month = CalendarPeriods.MonthContaining(Today());
+        _flowEnd = _month;
         AccountChoices = [FilterChoiceViewModel.All("Tous les comptes")];
         SelectedAccount = AccountChoices[0];
     }
@@ -118,27 +125,110 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial bool HasAlerts { get; set; }
 
+    /// <summary>Mode Prévision : tout le mois choisi, opérations prévues et récurrentes comprises ; sinon mode Réel (ce qui est fait).</summary>
     [ObservableProperty]
-    public partial IReadOnlyList<BudgetRowViewModel> BudgetRows { get; set; } = [];
+    [NotifyPropertyChangedFor(nameof(IsRealMode), nameof(ShowUpcoming), nameof(RecentColumnSpan), nameof(RecentColumnStart), nameof(IncomeLabel), nameof(ExpenseLabel),
+        nameof(NetLabel), nameof(ExpensesTitle))]
+    public partial bool IsForecast { get; set; }
+
+    public bool IsRealMode => !IsForecast;
+
+    /// <summary>Les prochaines opérations ne sont montrées qu'en mode Réel (demande de l'utilisateur du 2026-12-04).</summary>
+    public bool ShowUpcoming => !IsForecast;
+
+    /// <summary>Sans la carte des prochaines opérations, les opérations récentes prennent toute la largeur.</summary>
+    public int RecentColumnSpan => IsForecast ? 2 : 1;
+
+    public int RecentColumnStart => IsForecast ? 0 : 1;
+
+    public string IncomeLabel => IsForecast ? "Revenus prévus du mois" : "Revenus du mois";
+
+    public string ExpenseLabel => IsForecast ? "Dépenses prévues du mois" : "Dépenses du mois";
+
+    public string NetLabel => IsForecast ? "Revenus − dépenses prévus" : "Revenus − dépenses";
+
+    public string ExpensesTitle => IsForecast ? "Dépenses prévues du mois par catégorie" : "Dépenses du mois par catégorie";
+
+    /// <summary>« Soldes réels, aujourd'hui » ou « Avec les opérations prévues et récurrentes ».</summary>
+    [ObservableProperty]
+    public partial string BalanceCaption { get; set; } = string.Empty;
+
+    partial void OnIsForecastChanged(bool value) => Build();
+
+    [RelayCommand]
+    private void ShowReal() => IsForecast = false;
+
+    [RelayCommand]
+    private void ShowForecast() => IsForecast = true;
+
+    /// <summary>« Juil. 2026 – décembre 2026 » : les six mois du graphique de cash flow, déplaçables avec ses flèches.</summary>
+    [ObservableProperty]
+    public partial string FlowTitle { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial bool HasBudgets { get; set; }
+    public partial bool HasPredictedFlow { get; set; }
 
-    /// <summary>Périodicité des budgets affichés : mensuels (mois affiché) ou hebdomadaires (semaine en cours, ou dernière semaine du mois affiché).</summary>
+    [RelayCommand]
+    private void PreviousFlow()
+    {
+        _flowEnd = CalendarPeriods.MonthContaining(_flowEnd.Start.AddDays(-1));
+        SafeBuild(BuildCashFlow);
+    }
+
+    [RelayCommand]
+    private void NextFlow()
+    {
+        _flowEnd = CalendarPeriods.MonthContaining(_flowEnd.End.AddDays(1));
+        SafeBuild(BuildCashFlow);
+    }
+
+    /// <summary>Carte « Épargne » : épargne d'aujourd'hui, prévue à l'horizon choisi (1 an ou 5 ans), et sa courbe.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsMonthlyBudgets))]
-    [NotifyPropertyChangedFor(nameof(IsWeeklyBudgets))]
-    public partial BudgetPeriodKind BudgetKind { get; set; } = BudgetPeriodKind.Monthly;
+    [NotifyPropertyChangedFor(nameof(IsOneYear), nameof(IsFiveYears))]
+    public partial int SavingsHorizonYears { get; set; } = 1;
 
-    public bool IsMonthlyBudgets => BudgetKind == BudgetPeriodKind.Monthly;
+    public bool IsOneYear => SavingsHorizonYears == 1;
 
-    public bool IsWeeklyBudgets => BudgetKind == BudgetPeriodKind.Weekly;
+    public bool IsFiveYears => SavingsHorizonYears == 5;
+
+    partial void OnSavingsHorizonYearsChanged(int value) => Build();
+
+    [RelayCommand]
+    private void ShowOneYear() => SavingsHorizonYears = 1;
+
+    [RelayCommand]
+    private void ShowFiveYears() => SavingsHorizonYears = 5;
 
     [ObservableProperty]
-    public partial string BudgetPeriodText { get; set; } = string.Empty;
+    public partial bool HasSavings { get; set; }
 
     [ObservableProperty]
-    public partial string NoBudgetText { get; set; } = string.Empty;
+    public partial string SavingsNowText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SavingsProjectedLabel { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SavingsProjectedText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SavingsPerMonthText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> SavingsLabels { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSeries> SavingsSeries { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<SavingsAccountItem> SavingsAccounts { get; set; } = [];
+
+    /// <summary>Le mois en cours, mis en valeur dans le graphique de l'épargne.</summary>
+    [ObservableProperty]
+    public partial int SavingsHighlight { get; set; } = -1;
+
+    /// <summary>Séries récurrentes, pour le mode Prévision et la projection de l'épargne ; données par la composition.</summary>
+    public Func<IReadOnlyList<Series>>? SeriesSource { get; set; }
 
     /// <summary>Dépenses du mois affiché par catégorie (anneau) et les principales catégories (légende).</summary>
     [ObservableProperty]
@@ -201,7 +291,8 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
             _categoryList = _categories.GetCategories();
             _operationList = _operations.GetOperations();
             _splits = _operations.GetSplits();
-            _budgetList = _budgets.GetBudgets();
+            _seriesList = SeriesSource?.Invoke() ?? [];
+            _savingsIds = SavingsOverview.SavingsAccountIds(_accountList, _accounts.GetTypes());
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -228,29 +319,12 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
 
     partial void OnSelectedAccountChanged(FilterChoiceViewModel? value) => Build();
 
-    partial void OnBudgetKindChanged(BudgetPeriodKind value)
-    {
-        try
-        {
-            BuildBudgets(Today());
-        }
-        catch (OverflowException)
-        {
-            LoadError = "Un total dépasse la capacité de calcul de l'application.";
-            HasLoadError = true;
-        }
-    }
-
-    [RelayCommand]
-    private void ShowMonthlyBudgets() => BudgetKind = BudgetPeriodKind.Monthly;
-
-    [RelayCommand]
-    private void ShowWeeklyBudgets() => BudgetKind = BudgetPeriodKind.Weekly;
-
+    // Changer le mois du tableau de bord place aussi le graphique de cash flow sur les six mois qui finissent par ce mois.
     [RelayCommand]
     private void PreviousMonth()
     {
         _month = CalendarPeriods.MonthContaining(_month.Start.AddDays(-1));
+        _flowEnd = _month;
         Build();
     }
 
@@ -258,6 +332,7 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
     private void NextMonth()
     {
         _month = CalendarPeriods.MonthContaining(_month.End.AddDays(1));
+        _flowEnd = _month;
         Build();
     }
 
@@ -265,6 +340,7 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
     private void CurrentMonth()
     {
         _month = CalendarPeriods.MonthContaining(Today());
+        _flowEnd = _month;
         Build();
     }
 
@@ -307,14 +383,18 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
 
         try
         {
-            BuildBalances(today, accountId);
-            var flow = CashFlow.Summarize(_operationList, _month, today, accountId);
+            // En mode Prévision, les calculs habituels tournent sur l'avenir connu, « aujourd'hui » devenant la fin du mois choisi.
+            var asOf = IsForecast ? KnownFuture.AsOf(_month, today) : today;
+            var operations = IsForecast ? KnownOperations(today, asOf) : _operationList;
+            BuildBalances(today, accountId, operations, asOf);
+            var flow = CashFlow.Summarize(operations, _month, asOf, accountId);
             IncomeText = MoneyFormatter.Format(flow.Income);
             ExpenseText = MoneyFormatter.Format(flow.Expense);
             NetText = (flow.Net.Sign > 0 ? "+" : string.Empty) + MoneyFormatter.Format(flow.Net);
             IsNetNegative = flow.Net.Sign < 0;
-            BuildBudgets(today);
-            BuildCharts(today, accountId);
+            BuildCharts(asOf, accountId, operations);
+            BuildCashFlow();
+            BuildSavings(today);
         }
         catch (OverflowException)
         {
@@ -340,25 +420,41 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
         HasUpcoming = UpcomingRows.Count > 0;
     }
 
-    private void BuildBalances(DateOnly today, long? accountId)
+    /// <summary>Les opérations réelles et l'avenir connu (prévues, occurrences des séries) jusqu'à <paramref name="until"/>.</summary>
+    private IReadOnlyList<Operation> KnownOperations(DateOnly today, DateOnly until) =>
+        KnownFuture.WithUpcomingSeries(_operationList, _seriesList, _accountList.ToDictionary(a => a.Id, a => a.State), today, until);
+
+    /// <summary>
+    /// Patrimoine ou solde du compte choisi : soldes réels d'aujourd'hui en mode Réel ; soldes prévus à la fin du mois choisi en mode Prévision
+    /// (soldes réels à la fin d'un mois passé). Les alertes portent toujours sur les soldes réels d'aujourd'hui.
+    /// </summary>
+    private void BuildBalances(DateOnly today, long? accountId, IReadOnlyList<Operation> operations, DateOnly asOf)
     {
         var balances = _accountList.ToDictionary(
             account => account.Id,
             account => BalanceCalculator.RealBalance(account.InitialBalance, account.Id, _operationList, today));
+        var shown = IsForecast
+            ? _accountList.ToDictionary(account => account.Id, account => BalanceCalculator.BalanceAt(account.InitialBalance, account.Id, operations, _month.End))
+            : balances;
+        var monthEnd = FrenchDate.Format(_month.End);
 
         if (accountId is { } id && _accountList.FirstOrDefault(account => account.Id == id) is { } selected)
         {
-            BalanceLabel = $"Solde réel de « {selected.Name} »";
-            BalanceText = MoneyFormatter.Format(balances[id]);
-            IsBalanceNegative = balances[id].Sign < 0;
+            BalanceLabel = IsForecast ? $"Solde prévu de « {selected.Name} » au {monthEnd}" : $"Solde réel de « {selected.Name} »";
+            BalanceText = MoneyFormatter.Format(shown[id]);
+            IsBalanceNegative = shown[id].Sign < 0;
         }
         else
         {
-            var total = Patrimony.Total(_accountList.Select(account => (account.State, balances[account.Id])));
-            BalanceLabel = "Patrimoine total (soldes réels des comptes actifs)";
+            var total = Patrimony.Total(_accountList.Select(account => (account.State, shown[account.Id])));
+            BalanceLabel = IsForecast ? $"Patrimoine prévu au {monthEnd}" : "Patrimoine total (soldes réels des comptes actifs)";
             BalanceText = MoneyFormatter.Format(total);
             IsBalanceNegative = total.Sign < 0;
         }
+
+        BalanceCaption = !IsForecast
+            ? "Soldes réels, aujourd'hui"
+            : _month.End <= today ? "Soldes réels à la fin de ce mois passé" : "Avec les opérations prévues et récurrentes";
 
         Alerts = _accountList
             .Where(account => account.State == AccountState.Active)
@@ -372,31 +468,10 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
         HasAlerts = Alerts.Count > 0;
     }
 
-    // Les budgets se comparent sur toutes les dépenses de la catégorie (§11) : le filtre de compte ne s'y applique pas.
-    private void BuildBudgets(DateOnly today)
-    {
-        var lines = SpendingLines.From(_operationList, today, _splits);
-        var period = BudgetKind == BudgetPeriodKind.Monthly
-            ? _month
-            : CalendarPeriods.WeekContaining(_month.Contains(today) ? today : _month.End);
-        BudgetPeriodText = BudgetKind == BudgetPeriodKind.Monthly
-            ? FrenchDate.MonthYearTitle(period.Start)
-            : "Semaine " + FrenchDate.Range(period.Start, period.End);
-        NoBudgetText = BudgetKind == BudgetPeriodKind.Monthly
-            ? "Aucun budget mensuel pour ce mois (page Budgets)."
-            : "Aucun budget hebdomadaire pour cette semaine (page Budgets).";
-        var overview = BudgetOverview.Build(BudgetKind, period, _categoryList, _budgetList, lines);
-        BudgetRows = overview.Lines
-            .Where(line => line.Status is not null)
-            .Select(line => new BudgetRowViewModel(line, false, _ => Task.CompletedTask, _ => Task.CompletedTask))
-            .ToList();
-        HasBudgets = BudgetRows.Count > 0;
-    }
-
-    private void BuildCharts(DateOnly today, long? accountId)
+    private void BuildCharts(DateOnly asOf, long? accountId, IReadOnlyList<Operation> operations)
     {
         var categories = _categoryList.ToDictionary(c => c.Id);
-        var lines = SpendingLines.From(_operationList, today, _splits);
+        var lines = SpendingLines.From(operations, asOf, _splits);
         var shares = Statistics.CategoryBreakdown(lines, _month, accountId);
         var groups = Statistics.Group(shares, 5);
         var slices = groups.Top.Select((s, rank) => new ChartSlice(
@@ -415,12 +490,86 @@ public partial class HomeViewModel : ViewModelBase, IRefreshablePage
                 CategoryLooks.For(s.CategoryId, categories).IconKind))
             .ToList();
         HasExpenses = slices.Count > 0;
+    }
 
-        var months = Statistics.Months(_operationList, _month.End, 6, today, accountId);
-        MonthLabels = months.Select(m => FrenchDate.ShortMonth(m.Month.Start)).ToList();
-        var cashFlow = CashFlowChartData.From(months.Select(m => new CashFlowMonth(FrenchDate.ShortMonth(m.Month.Start), m.Income, m.Expense, null, m.Net)).ToList());
+    /// <summary>
+    /// Cash flow des six mois qui finissent par le mois du graphique : réel pour les mois passés (et le mois en cours en mode Réel), prévu (opérations
+    /// prévues et récurrentes) pour les mois futurs (et le mois en cours en mode Prévision), en barres estompées.
+    /// </summary>
+    private void BuildCashFlow()
+    {
+        var today = Today();
+        var accountId = SelectedAccount?.Id;
+        var known = KnownOperations(today, _flowEnd.End);
+        var real = Statistics.Months(_operationList, _flowEnd.End, FlowMonths, today, accountId);
+        var forecast = Statistics.Months(known, _flowEnd.End, FlowMonths, KnownFuture.AsOf(_flowEnd, today), accountId);
+        var months = real.Select((m, i) =>
+        {
+            var predicted = m.Month.Start > today || (IsForecast && m.Month.Contains(today));
+            var figures = predicted ? forecast[i] : m;
+            return new CashFlowMonth(FrenchDate.ShortMonth(m.Month.Start) + (predicted ? " (prévu)" : string.Empty), figures.Income, figures.Expense, null, figures.Net,
+                predicted);
+        }).ToList();
+        MonthLabels = months.Select(m => m.Label).ToList();
+        var cashFlow = CashFlowChartData.SideBySide(months);
         FlowSeries = cashFlow.Series;
         FlowOverlays = cashFlow.Overlays;
+        HasPredictedFlow = months.Any(m => m.Predicted);
+        FlowTitle = $"{FrenchDate.MonthYearTitle(real[0].Month.Start)} – {FrenchDate.MonthYearTitle(real[^1].Month.Start).ToLowerInvariant()}";
+    }
+
+    /// <summary>
+    /// Carte « Épargne » : comptes d'épargne actifs (tous, quel que soit le compte choisi), douze mois passés puis la projection sur un ou cinq ans,
+    /// avec les opérations prévues et récurrentes (sans estimation des habitudes).
+    /// </summary>
+    private void BuildSavings(DateOnly today)
+    {
+        var current = CalendarPeriods.MonthContaining(today);
+        var end = CalendarPeriods.MonthContaining(current.Start.AddMonths(12 * SavingsHorizonYears));
+        var savings = _accountList.Where(a => a.State == AccountState.Active && _savingsIds.Contains(a.Id)).ToList();
+        HasSavings = savings.Count > 0;
+        if (!HasSavings)
+        {
+            SavingsSeries = [];
+            SavingsLabels = [];
+            SavingsAccounts = [];
+            return;
+        }
+
+        var known = KnownOperations(today, end.End);
+        var points = KnownFuture.SavingsByMonth(_accountList, _savingsIds, known, current.Start.AddMonths(-11), end.Start, today);
+        var chart = SavingsChartData.From(points, today);
+        SavingsLabels = chart.Labels;
+        SavingsSeries = chart.Series;
+        SavingsHighlight = chart.HighlightIndex;
+        var now = points.Single(p => p.Month.Start == current.Start).Total;
+        var projected = points[^1].Total;
+        SavingsNowText = MoneyFormatter.Format(now);
+        SavingsProjectedLabel = $"Prévue fin {FrenchDate.MonthYearTitle(end.Start).ToLowerInvariant()}";
+        SavingsProjectedText = MoneyFormatter.Format(projected);
+        var perMonth = Money.FromCents((long)RoundedDivision.Divide((Int128)projected.Cents - now.Cents, 12 * SavingsHorizonYears));
+        SavingsPerMonthText = (perMonth.Sign > 0 ? "+" : perMonth.Sign < 0 ? "−" : string.Empty) + MoneyFormatter.Format(perMonth.Sign < 0 ? -perMonth : perMonth) + " par mois";
+        SavingsAccounts = savings
+            .OrderBy(a => a.Name, Comparer<string>.Create(NameRules.CompareForSort))
+            .Select(a =>
+            {
+                var balance = BalanceCalculator.RealBalance(a.InitialBalance, a.Id, _operationList, today);
+                return new SavingsAccountItem(a.Name, MoneyFormatter.Format(balance), balance.Sign < 0, a.ColorKey, a.IconKey ?? "piggy-bank");
+            })
+            .ToList();
+    }
+
+    private void SafeBuild(Action build)
+    {
+        try
+        {
+            build();
+        }
+        catch (OverflowException)
+        {
+            LoadError = "Un total dépasse la capacité de calcul de l'application.";
+            HasLoadError = true;
+        }
     }
 
     private DateOnly Today() => DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);

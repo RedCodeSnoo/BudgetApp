@@ -6,9 +6,11 @@ using System.Threading.Tasks;
 using BudgetApp.Core.Accounts;
 using BudgetApp.Core.Categories;
 using BudgetApp.Core.Envelopes;
+using BudgetApp.Core.Forecasts;
 using BudgetApp.Core.Monetary;
 using BudgetApp.Core.Operations;
 using BudgetApp.Core.Periods;
+using BudgetApp.Core.Recurrences;
 using BudgetApp.Core.Savings;
 using BudgetApp.Infrastructure.Accounts;
 using BudgetApp.Infrastructure.Categories;
@@ -106,6 +108,34 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
     [ObservableProperty]
     public partial IReadOnlyList<ChartSeries> EvolutionSeries { get; set; } = [];
 
+    /// <summary>Le mois choisi dans le graphique de l'épargne (mis en valeur), ou −1.</summary>
+    [ObservableProperty]
+    public partial int EvolutionHighlight { get; set; } = -1;
+
+    /// <summary>« Total de l'épargne », « Épargne prévue fin janvier 2027 » ou « Épargne fin octobre 2026 », selon le mois choisi.</summary>
+    [ObservableProperty]
+    public partial string SavingsTotalLabel { get; set; } = "Total de l'épargne (comptes actifs)";
+
+    /// <summary>Le mois choisi est dans le futur : total, comptes et mouvements sont prévus.</summary>
+    [ObservableProperty]
+    public partial bool IsProjectedMonth { get; set; }
+
+    /// <summary>Ce que montrent les mouvements du mois (réel jusqu'à aujourd'hui, ou prévu).</summary>
+    [ObservableProperty]
+    public partial string FlowsCaption { get; set; } = string.Empty;
+
+    /// <summary>« Depuis décembre 2021, projection jusqu'en décembre 2027 » : suit le mois choisi.</summary>
+    [ObservableProperty]
+    public partial string EvolutionTitle { get; set; } = string.Empty;
+
+    /// <summary>Séries récurrentes, pour la projection de l'épargne ; données par la composition (aucune projection récurrente sans elles).</summary>
+    public Func<IReadOnlyList<Series>>? SeriesSource { get; set; }
+
+    private IReadOnlyList<Series> _seriesList = [];
+
+    /// <summary>Durée de la projection après le mois choisi (demande de l'utilisateur du 2026-12-04).</summary>
+    public const int ProjectionMonths = 12;
+
     [ObservableProperty]
     public partial string MonthText { get; set; } = string.Empty;
 
@@ -167,6 +197,7 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
             _operationList = _operations.GetOperations();
             _categoryList = _categories.GetCategories();
             data = _envelopes.GetData();
+            _seriesList = SeriesSource?.Invoke() ?? [];
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -199,6 +230,7 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
     {
         _month = CalendarPeriods.MonthContaining(_month.Start.AddDays(-1));
         SafeBuildFlows();
+        SafeBuildEvolution();
     }
 
     [RelayCommand]
@@ -206,6 +238,7 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
     {
         _month = CalendarPeriods.MonthContaining(_month.End.AddDays(1));
         SafeBuildFlows();
+        SafeBuildEvolution();
     }
 
     [RelayCommand]
@@ -213,6 +246,7 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
     {
         _month = CalendarPeriods.MonthContaining(Today());
         SafeBuildFlows();
+        SafeBuildEvolution();
     }
 
     [RelayCommand]
@@ -224,20 +258,8 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
 
     private void BuildSavings(IReadOnlyList<Account> accounts, DateOnly today)
     {
-        var balances = SavingsOverview.Balances(accounts, _savingsIds, _operationList, today);
-        SavingsAccounts = balances
-            .OrderBy(b => b.Account.Name, Comparer<string>.Create(NameRules.CompareForSort))
-            .Select(b => new SavingsAccountItem(b.Account.Name, MoneyFormatter.Format(b.Balance), b.Balance.Sign < 0, b.Account.ColorKey, b.Account.IconKey ?? "piggy-bank"))
-            .ToList();
-        HasSavingsAccounts = SavingsAccounts.Count > 0;
-        SavingsTotalText = MoneyFormatter.Format(SavingsOverview.Split(accounts, _savingsIds, _operationList, today).Savings);
-
+        BuildEvolution(today);
         var points = SavingsOverview.Evolution(accounts, _savingsIds, _operationList, today, EvolutionMonths);
-        EvolutionLabels = points.Select(p => FrenchDate.ShortMonth(p.Month.Start)).ToList();
-        EvolutionSeries =
-        [
-            new ChartSeries("Épargne totale", "IncomeBrush", points.Select(p => (double?)p.Total.Cents / 100).ToList(), points.Select(p => MoneyFormatter.Format(p.Total)).ToList(), Area: true),
-        ];
         var max = points.Select(p => Math.Abs((decimal)p.Total.Cents)).DefaultIfEmpty(0).Max();
         Evolution = points
             .Select(p => new SavingsPointItem(
@@ -245,6 +267,39 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
                 MoneyFormatter.Format(p.Total),
                 max == 0 ? 0 : (double)(Math.Abs((decimal)p.Total.Cents) * 100 / max)))
             .ToList();
+    }
+
+    /// <summary>
+    /// Courbe de l'épargne (demande de l'utilisateur du 2026-12-04) : depuis le mois de la première opération d'épargne jusqu'à un an après le mois
+    /// choisi ; la partie future est projetée avec les opérations prévues et les opérations récurrentes (sans estimation des habitudes).
+    /// </summary>
+    private void BuildEvolution(DateOnly today)
+    {
+        var first = KnownFuture.FirstSavingsActivity(_accountList, _savingsIds, _operationList, today)
+            ?? CalendarPeriods.MonthContaining(today).Start.AddMonths(-(EvolutionMonths - 1));
+        var end = CalendarPeriods.MonthContaining(_month.Start.AddMonths(ProjectionMonths)).End;
+        var states = _accountList.ToDictionary(a => a.Id, a => a.State);
+        var known = KnownFuture.WithUpcomingSeries(_operationList, _seriesList, states, today, end);
+        var points = KnownFuture.SavingsByMonth(_accountList, _savingsIds, known, first, end, today);
+        var chart = SavingsChartData.From(points, _month.Start);
+        EvolutionLabels = chart.Labels;
+        EvolutionSeries = chart.Series;
+        EvolutionHighlight = chart.HighlightIndex;
+        EvolutionTitle = points.Count == 0
+            ? string.Empty
+            : $"Depuis {FrenchDate.MonthYearTitle(points[0].Month.Start).ToLowerInvariant()}, projection jusqu'en {FrenchDate.MonthYearTitle(points[^1].Month.Start).ToLowerInvariant()}";
+    }
+
+    private void SafeBuildEvolution()
+    {
+        try
+        {
+            BuildEvolution(Today());
+        }
+        catch (OverflowException)
+        {
+            ShowError("Un total dépasse la capacité de calcul de l'application.");
+        }
     }
 
     private void SafeBuildFlows()
@@ -259,12 +314,37 @@ public partial class SavingsViewModel : ViewModelBase, IRefreshablePage
         }
     }
 
+    /// <summary>
+    /// Le mois choisi (demande de l'utilisateur du 2026-12-04) : total et comptes d'épargne à la fin du mois (aujourd'hui pour le mois en cours),
+    /// mouvements du mois. Pour un mois futur, tout est prévu avec les opérations prévues et récurrentes.
+    /// </summary>
     private void BuildFlows()
     {
         var today = Today();
         MonthText = FrenchDate.MonthYearTitle(_month.Start);
         IsCurrentMonth = _month.Contains(today);
-        var flows = SavingsOverview.Flows(_operationList, _savingsIds, _month, today);
+        IsProjectedMonth = _month.Start > today;
+        var operations = IsProjectedMonth
+            ? KnownFuture.WithUpcomingSeries(_operationList, _seriesList, _accountList.ToDictionary(a => a.Id, a => a.State), today, _month.End)
+            : _operationList;
+        var date = IsCurrentMonth ? today : _month.End;
+        var monthName = FrenchDate.MonthYearTitle(_month.Start).ToLowerInvariant();
+
+        var balances = SavingsOverview.Balances(_accountList, _savingsIds, operations, date);
+        SavingsAccounts = balances
+            .OrderBy(b => b.Account.Name, Comparer<string>.Create(NameRules.CompareForSort))
+            .Select(b => new SavingsAccountItem(b.Account.Name, MoneyFormatter.Format(b.Balance), b.Balance.Sign < 0, b.Account.ColorKey, b.Account.IconKey ?? "piggy-bank"))
+            .ToList();
+        HasSavingsAccounts = SavingsAccounts.Count > 0;
+        SavingsTotalText = MoneyFormatter.Format(SavingsOverview.Split(_accountList, _savingsIds, operations, date).Savings);
+        SavingsTotalLabel = IsCurrentMonth ? "Total de l'épargne (comptes actifs)"
+            : IsProjectedMonth ? $"Épargne prévue fin {monthName}"
+            : $"Épargne fin {monthName}";
+        FlowsCaption = IsCurrentMonth ? "Ce mois-ci, jusqu'à aujourd'hui"
+            : IsProjectedMonth ? $"Prévu en {monthName} : opérations prévues et opérations récurrentes"
+            : $"En {monthName}";
+
+        var flows = SavingsOverview.Flows(operations, _savingsIds, _month, IsProjectedMonth ? _month.End : today);
         DepositsText = MoneyFormatter.Format(flows.Deposits);
         WithdrawalsText = MoneyFormatter.Format(flows.Withdrawals);
         IncomeText = MoneyFormatter.Format(flows.Income);

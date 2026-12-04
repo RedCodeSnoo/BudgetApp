@@ -30,34 +30,9 @@ public sealed class RedesignViewModelTests : IDisposable
 
     private HomeViewModel Home()
     {
-        var home = new HomeViewModel(_db.Accounts, _db.Operations, _db.Categories, _budgets, new FixedClock(Today), _log.OpenForm, _log.ShowMessage, _log.Confirm);
+        var home = new HomeViewModel(_db.Accounts, _db.Operations, _db.Categories, new FixedClock(Today), _log.OpenForm, _log.ShowMessage, _log.Confirm);
         home.Refresh();
         return home;
-    }
-
-    [Fact]
-    public void Le_tableau_de_bord_bascule_entre_budgets_mensuels_et_hebdomadaires()
-    {
-        var account = _db.NewAccount("Courant", 100000);
-        var courses = NewCategory("Courses", "green", "groceries");
-        _budgets.SetBudget(courses.Id, BudgetPeriodKind.Monthly, Money.FromCents(40000), D(2026, 11, 1));
-        _budgets.SetBudget(courses.Id, BudgetPeriodKind.Weekly, Money.FromCents(10000), D(2026, 11, 1));
-        _db.SaveExpense(account.Id, 9000, courses.Id, D(2026, 11, 3));
-        _db.SaveExpense(account.Id, 5000, courses.Id, D(2026, 11, 1));
-        var home = Home();
-
-        Assert.True(home.IsMonthlyBudgets);
-        Assert.Equal("Novembre 2026", home.BudgetPeriodText);
-        Assert.Equal("140,00 €", Plain(home.BudgetRows.Single().SpentText));
-
-        home.ShowWeeklyBudgetsCommand.Execute(null);
-
-        Assert.True(home.IsWeeklyBudgets);
-        Assert.Equal("Semaine du 2 au 8 novembre 2026", home.BudgetPeriodText);
-        var weekly = home.BudgetRows.Single();
-        Assert.Equal(("90,00 €", "100,00 €"), (Plain(weekly.SpentText), Plain(weekly.BudgetText)));
-        Assert.True(weekly.IsWarn);
-        Assert.Equal(("green", "groceries"), (weekly.AvatarColorKey, weekly.AvatarIcon));
     }
 
     [Theory]
@@ -72,21 +47,10 @@ public sealed class RedesignViewModelTests : IDisposable
         _budgets.SetBudget(loisirs.Id, BudgetPeriodKind.Monthly, Money.FromCents(10000), D(2026, 11, 1));
         _db.SaveExpense(account.Id, spentCents, loisirs.Id, D(2026, 11, 2));
 
-        var row = Home().BudgetRows.Single();
+        var row = new BudgetsViewModel(_budgets, _db.Categories, _db.Operations, new FixedClock(Today), _ => Task.FromResult(false), _log.ShowMessage, _log.Confirm)
+            .Rows.Single(r => r.HasBudget);
 
         Assert.Equal((ok, warn, over), (row.IsOk, row.IsWarn, row.IsOver));
-    }
-
-    [Fact]
-    public void Sans_budget_hebdomadaire_le_tableau_de_bord_le_dit()
-    {
-        _db.NewAccount("Courant", 100000);
-        var home = Home();
-
-        home.ShowWeeklyBudgetsCommand.Execute(null);
-
-        Assert.False(home.HasBudgets);
-        Assert.Equal("Aucun budget hebdomadaire pour cette semaine (page Budgets).", home.NoBudgetText);
     }
 
     [Fact]
@@ -108,7 +72,7 @@ public sealed class RedesignViewModelTests : IDisposable
         Assert.Equal(("Loyer", "80,0 %", "tag"), (home.TopCategories[0].Name, Plain(home.TopCategories[0].PercentText), home.TopCategories[0].IconKind));
         Assert.Equal(["juin 26", "juil. 26", "août 26", "sept. 26", "oct. 26", "nov. 26"], home.MonthLabels);
         Assert.Equal(2500.0, home.FlowSeries[0].Values[4]);
-        Assert.Equal(-1000.0, home.FlowSeries[1].Values[5]); // les dépenses sont dessinées sous zéro
+        Assert.Equal(1000.0, home.FlowSeries[1].Values[5]); // les dépenses montent à côté des revenus (style du 2026-12-04)
         Assert.Equal("+2 500,00 €", Plain(home.FlowSeries[0].ValueTexts[4]));
         Assert.Equal("Solde du mois", home.FlowOverlays.Single().Name);
     }
@@ -185,16 +149,17 @@ public sealed class RedesignViewModelTests : IDisposable
         _db.SaveExpense(account.Id, 30000, null, D(2026, 12, 15));
         var page = new ForecastsViewModel(_db.Accounts, _db.Operations, _db.Categories, _budgets, new SeriesRepository(_db.Database), new FixedClock(Today));
 
-        Assert.Equal(6 + 1 + 7, page.BalanceLabels.Count);
-        Assert.Equal("auj.", page.BalanceLabels[6]);
-        var real = page.BalanceSeries[0];
-        var forecast = page.BalanceSeries[1];
-        Assert.True(forecast.Dashed);
-        Assert.Equal((1000.0, 1000.0), (real.Values[6]!.Value, forecast.Values[6]!.Value));
-        Assert.Null(real.Values[7]);
-        Assert.Equal(700.0, forecast.Values[8]); // fin décembre
+        // Barres du solde en fin de mois (refaites le 2026-12-04) : six mois réels (mai à octobre), le mois en cours mis en valeur, puis six mois prévus.
+        Assert.Equal(6 + 1 + 6, page.BalanceLabels.Count);
+        Assert.Equal(("nov. 26", 6), (page.BalanceLabels[6], page.BalanceHighlight));
+        var bars = page.BalanceSeries.Single();
+        Assert.Equal((1000.0, false), (bars.Values[5]!.Value, bars.IsDashedAt(5))); // fin octobre : réel
+        Assert.Equal((1000.0, true), (bars.Values[6]!.Value, bars.IsDashedAt(6))); // fin novembre : prévu
+        Assert.Equal(700.0, bars.Values[7]); // fin décembre
+        Assert.Equal("Tendance", page.BalanceOverlays.Single().Name);
+        // Cash flow prévu au style du tableau de bord : dépenses en positif, à côté des revenus.
         Assert.Equal(7, page.FlowLabels.Count);
-        Assert.Equal(-300.0, page.FlowSeries[1].Values[1]);
+        Assert.Equal(300.0, page.FlowSeries[1].Values[1]);
         Assert.Equal(-300.0, page.FlowOverlays.Single().Values[1]); // variation du solde de décembre
     }
 
